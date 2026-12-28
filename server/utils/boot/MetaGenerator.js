@@ -34,7 +34,7 @@ class MetaGenerator {
     start_url: "/",
     icons: [
       {
-        src: "/favicon.png",
+        src: "/atlas-mountain.svg",
         sizes: "any",
       },
     ],
@@ -53,7 +53,7 @@ class MetaGenerator {
     return [
       {
         tag: "link",
-        props: { type: "image/svg+xml", href: "/favicon.png" },
+        props: { type: "image/svg+xml", href: "/atlas-mountain.svg" },
         content: null,
       },
       {
@@ -138,8 +138,8 @@ class MetaGenerator {
         },
       },
 
-      { tag: "link", props: { rel: "icon", href: "/favicon.png" } },
-      { tag: "link", props: { rel: "apple-touch-icon", href: "/favicon.png" } },
+      { tag: "link", props: { rel: "icon", href: "/atlas-mountain.svg" } },
+      { tag: "link", props: { rel: "apple-touch-icon", href: "/atlas-mountain.svg" } },
 
       // PWA specific tags
       {
@@ -204,12 +204,12 @@ class MetaGenerator {
   }
 
   #validUrl(faviconUrl = null) {
-    if (faviconUrl === null) return "/favicon.png";
+    if (faviconUrl === null) return "/atlas-mountain.svg";
     try {
       const url = new URL(faviconUrl);
       return url.toString();
     } catch {
-      return "/favicon.png";
+      return "/atlas-mountain.svg";
     }
   }
 
@@ -355,13 +355,13 @@ class MetaGenerator {
         null
       );
 
-      let iconUrl = "/favicon.png";
+      let iconUrl = "/atlas-mountain.svg";
       if (faviconURL) {
         try {
           new URL(faviconURL);
           iconUrl = faviconURL;
         } catch {
-          iconUrl = "/favicon.png";
+          iconUrl = "/atlas-mountain.svg";
         }
       }
 
