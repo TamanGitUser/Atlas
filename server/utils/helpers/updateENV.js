@@ -843,6 +843,16 @@ const KEY_MAPPING = {
     checks: [isNotEmpty],
   },
 
+  // Atlas local Whisper.cpp paths. The executable path is admin-controlled.
+  STTWhisperCppExecutable: {
+    envKey: "STT_WHISPER_CPP_EXECUTABLE",
+    checks: [isNotEmpty],
+  },
+  STTWhisperCppModelPath: {
+    envKey: "STT_WHISPER_CPP_MODEL_PATH",
+    checks: [isNotEmpty],
+  },
+
   // DeepSeek Options
   DeepSeekApiKey: {
     envKey: "DEEPSEEK_API_KEY",
@@ -1223,6 +1233,7 @@ function supportedSTTProvider(input = "") {
     "deepgram",
     "groq",
     "generic-openai",
+    "whisper.cpp",
   ].includes(input);
   return validSelection ? null : `${input} is not a valid STT provider.`;
 }
