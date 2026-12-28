@@ -2,3 +2,4 @@ node_modules/
 runtime/
 release/
 *.log
+assets/atlas.ico
