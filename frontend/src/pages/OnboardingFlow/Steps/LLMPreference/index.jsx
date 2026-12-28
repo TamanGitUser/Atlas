@@ -55,6 +55,7 @@ import OpenRouterOptions from "@/components/LLMSelection/OpenRouterOptions";
 import GroqAiOptions from "@/components/LLMSelection/GroqAiOptions";
 import CohereAiOptions from "@/components/LLMSelection/CohereAiOptions";
 import KoboldCPPOptions from "@/components/LLMSelection/KoboldCPPOptions";
+import LlamaCppOptions from "@/components/LLMSelection/LlamaCppOptions";
 import TextGenWebUIOptions from "@/components/LLMSelection/TextGenWebUIOptions";
 import LiteLLMOptions from "@/components/LLMSelection/LiteLLMOptions";
 import AWSBedrockLLMOptions from "@/components/LLMSelection/AwsBedrockLLMOptions";
@@ -188,6 +189,14 @@ const LLMS = [
     logo: KoboldCPPLogo,
     options: (settings) => <KoboldCPPOptions settings={settings} />,
     description: "Run local LLMs using koboldcpp.",
+  },
+  {
+    name: "GGUF (llama.cpp)",
+    value: "llama.cpp",
+    logo: KoboldCPPLogo,
+    options: (settings) => <LlamaCppOptions settings={settings} />,
+    description:
+      "Run an existing GGUF model from its current file location without copying it.",
   },
   {
     name: "Oobabooga Web UI",
