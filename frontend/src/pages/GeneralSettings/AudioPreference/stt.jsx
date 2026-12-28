@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import System from "@/models/system";
 import showToast from "@/utils/toast";
 import LLMItem from "@/components/LLMSelection/LLMItem";
@@ -25,6 +25,13 @@ const PROVIDERS = [
     logo: AnythingLLMIcon,
     options: (settings) => <BrowserNative settings={settings} />,
     description: "Uses your browser's built in STT service if supported.",
+  },
+  {
+    name: "Whisper.cpp (Local)",
+    value: "whisper.cpp",
+    logo: AnythingLLMIcon,
+    description:
+      "Run a local whisper.cpp executable with an existing model file on the Atlas host.",
   },
   {
     name: "OpenAI",
@@ -65,21 +72,38 @@ const PROVIDERS = [
 ];
 
 export default function SpeechToTextProvider({ settings }) {
+  const formRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(
     settings?.SpeechToTextProvider || "native"
   );
+  const [whisperCppConfig, setWhisperCppConfig] = useState(null);
+  const [canEditWhisperCppPaths, setCanEditWhisperCppPaths] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    System.localWhisperConfig().then((config) => {
+      if (!active) return;
+      if (config) {
+        setWhisperCppConfig(config);
+        setCanEditWhisperCppPaths(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const form = e.target;
+    const formData = new FormData(formRef.current);
     const data = { SpeechToTextProvider: selectedProvider };
-    const formData = new FormData(form);
 
-    for (var [key, value] of formData.entries()) data[key] = value;
-    const { error } = await System.updateSystem(data);
+    for (const [key, value] of formData.entries()) data[key] = value;
+
     setSaving(true);
+    const { error } = await System.updateSystem(data);
 
     if (error) {
       showToast(`Failed to save preferences: ${error}`, "error");
@@ -100,7 +124,11 @@ export default function SpeechToTextProvider({ settings }) {
   );
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full">
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      className="flex w-full"
+    >
       <div className="flex flex-col w-full px-1 md:pl-6 md:pr-[50px] md:py-6 py-16">
         <div className="w-full flex flex-col gap-y-1 pb-6 border-white light:border-theme-sidebar-border border-b-2 border-opacity-10">
           <div className="flex gap-x-4 items-center">
@@ -109,16 +137,18 @@ export default function SpeechToTextProvider({ settings }) {
             </p>
           </div>
           <p className="text-xs leading-[18px] font-base text-white text-opacity-60">
-            Here you can specify what kind of text-to-speech and speech-to-text
-            providers you would want to use in your AnythingLLM experience. By
-            default, we use the browser's built in support for these services,
-            but you may want to use others.
+            Select how Atlas transcribes microphone input. Local Whisper.cpp
+            uses files already on the host machine and does not copy model
+            weights.
           </p>
         </div>
         <div className="w-full justify-end flex">
           {hasChanges && (
             <CTAButton
-              onClick={() => handleSubmit()}
+              onClick={(event) => {
+                event.preventDefault();
+                formRef.current?.requestSubmit();
+              }}
               className="mt-3 mr-0 -mb-14 z-10"
             >
               {saving ? "Saving..." : "Save changes"}
@@ -153,8 +183,63 @@ export default function SpeechToTextProvider({ settings }) {
           {selectedProvider &&
             PROVIDERS.find(
               (provider) => provider.value === selectedProvider
-            )?.options(settings)}
+            )?.options?.(settings)}
         </div>
+        {selectedProvider === "whisper.cpp" && (
+          <div className="mt-6 pt-6 border-t border-white/10 flex flex-col gap-y-4">
+            <div>
+              <p className="text-base font-bold text-white">
+                Local Whisper.cpp configuration
+              </p>
+              <p className="text-xs leading-[18px] text-white/60 mt-1 max-w-2xl">
+                Configure the executable and model file on the machine running
+                the Atlas server. Atlas passes the existing model path directly
+                to whisper-cli; model files are never copied.
+              </p>
+            </div>
+            <div className="flex flex-col w-full max-w-2xl gap-y-4">
+              <div>
+                <label className="text-white text-sm font-semibold block mb-2">
+                  Whisper.cpp executable
+                </label>
+                <input
+                  type="text"
+                  name="STTWhisperCppExecutable"
+                  defaultValue={whisperCppConfig?.executable || ""}
+                  placeholder="C:\\tools\\whisper.cpp\\build\\bin\\Release\\whisper-cli.exe"
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={!canEditWhisperCppPaths}
+                  onChange={() => setHasChanges(true)}
+                  className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <label className="text-white text-sm font-semibold block mb-2">
+                  Whisper model file
+                </label>
+                <input
+                  type="text"
+                  name="STTWhisperCppModelPath"
+                  defaultValue={whisperCppConfig?.modelPath || ""}
+                  placeholder="C:\\models\\ggml-base.bin"
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={!canEditWhisperCppPaths}
+                  onChange={() => setHasChanges(true)}
+                  className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+                />
+              </div>
+            </div>
+            {!canEditWhisperCppPaths && (
+              <p className="text-xs text-white/60 max-w-2xl">
+                Only a local single-user instance or a multi-user administrator
+                can view or change these machine paths. Ask the Atlas
+                administrator to configure them.
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </form>
   );
