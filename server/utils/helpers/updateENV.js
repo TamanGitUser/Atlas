@@ -879,7 +879,7 @@ const KEY_MAPPING = {
   // Atlas local FFmpeg executable override used for microphone audio conversion.
   FfmpegExecutable: {
     envKey: "FFMPEG_PATH",
-    checks: [isNotEmpty],
+    checks: [],
   },
 
   // Atlas local Whisper.cpp paths. The executable path is admin-controlled.
