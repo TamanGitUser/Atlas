@@ -1,6 +1,6 @@
 {
-  "name": "AnythingLLM",
-  "short_name": "AnythingLLM",
+  "name": "Atlas",
+  "short_name": "Atlas",
   "display": "standalone",
   "orientation": "portrait",
   "start_url": "/",
