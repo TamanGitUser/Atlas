@@ -636,6 +636,27 @@ function systemEndpoints(app) {
     }
   );
 
+  app.get(
+    "/system/local-whisper-config",
+    [validatedRequest],
+    async (request, response) => {
+      try {
+        // Local executable and model paths are private host configuration.
+        // In multi-user mode only an administrator may read them.
+        if (multiUserMode(response) && response.locals?.user?.role !== "admin")
+          return response.sendStatus(403).end();
+
+        return response.status(200).json({
+          executable: process.env.STT_WHISPER_CPP_EXECUTABLE || "",
+          modelPath: process.env.STT_WHISPER_CPP_MODEL_PATH || "",
+        });
+      } catch (error) {
+        console.error("Failed to read local Whisper configuration:", error);
+        return response.sendStatus(500).end();
+      }
+    }
+  );
+
   app.post(
     "/system/update-password",
     [validatedRequest],
