@@ -592,6 +592,10 @@ const SystemSettings = {
       STTGroqApiKey: !!process.env.STT_GROQ_API_KEY,
       STTGroqModel: process.env.STT_GROQ_MODEL,
 
+      // Atlas local Whisper.cpp
+      STTWhisperCppExecutable: process.env.STT_WHISPER_CPP_EXECUTABLE,
+      STTWhisperCppModelPath: process.env.STT_WHISPER_CPP_MODEL_PATH,
+
       // --------------------------------------------------------
       // Agent Settings & Configs
       // --------------------------------------------------------
