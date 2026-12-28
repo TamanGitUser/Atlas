@@ -35,6 +35,7 @@ jobs:
         run: npm run build
       - name: Check server JavaScript syntax
         run: |
+          node --check server/utils/SpeechToText/helpers.js
           node --check server/utils/SpeechToText/whisperCpp/index.js
           node --check server/utils/SpeechToText/index.js
           node --check server/models/systemSettings.js
