@@ -3,7 +3,7 @@ const { spawn } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
 const fsp = require("fs/promises");
-const http = require("http");
+const net = require("net");
 const path = require("path");
 const dotenv = require("dotenv");
 
@@ -102,6 +102,7 @@ async function ensureUserEnvironment() {
       DATABASE_URL: `file:${databaseFile.replace(/\\/g, "/")}`,
       COLLECTOR_HOTDIR: collectorHotdir,
       COLLECTOR_TMP_DIR: collectorTmp,
+      PUPPETEER_CACHE_DIR: resourcePath("services", "collector", "puppeteer-cache"),
     },
   };
 }
@@ -179,6 +180,25 @@ async function waitForHttp(url, child, label, timeoutMs = 180000) {
   throw new Error(`${label} did not become ready within three minutes.`);
 }
 
+async function waitForPort(port, child, label, timeoutMs = 120000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (child.exitCode !== null)
+      throw new Error(`${label} exited before opening port ${port} (code ${child.exitCode}).`);
+    const connected = await new Promise((resolve) => {
+      const socket = net.createConnection({ host: "127.0.0.1", port });
+      socket.once("connect", () => {
+        socket.destroy();
+        resolve(true);
+      });
+      socket.once("error", () => resolve(false));
+    });
+    if (connected) return;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`${label} did not open port ${port} within two minutes.`);
+}
+
 async function bootLocalServices() {
   const dirs = serviceDirectories();
   const { env, logsDir } = await ensureUserEnvironment();
@@ -216,7 +236,7 @@ async function bootLocalServices() {
     env,
     "Atlas collector"
   );
-  await waitForHttp(`http://127.0.0.1:${COLLECTOR_PORT}/accepts`, collectorProcess, "Atlas collector");
+  await waitForPort(COLLECTOR_PORT, collectorProcess, "Atlas collector");
 
   serverProcess = startService(
     dirs.node,
