@@ -41,6 +41,10 @@
         "to": "licenses/Node.js-LICENSE.txt"
       },
       {
+        "from": "assets/atlas.ico",
+        "to": "atlas.ico"
+      },
+      {
         "from": "runtime/Node-LICENSES",
         "to": "licenses/Node.js-LICENSES"
       },
@@ -69,6 +73,7 @@
       }
     ],
     "win": {
+      "icon": "assets/atlas.ico",
       "target": [
         {
           "target": "nsis",
