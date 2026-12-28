@@ -189,7 +189,7 @@ const KEY_MAPPING = {
   },
   LlamaCppThreads: {
     envKey: "LLAMA_CPP_THREADS",
-    checks: [isInteger, nonZero],
+    checks: [optional(isInteger), optional(nonZero)],
   },
 
   // KoboldCPP Settings
