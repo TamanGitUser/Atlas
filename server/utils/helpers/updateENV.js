@@ -164,6 +164,34 @@ const KEY_MAPPING = {
     checks: [isNotEmpty],
   },
 
+  // Atlas local llama.cpp / GGUF settings. Paths are admin-controlled.
+  LlamaCppExecutable: {
+    envKey: "LLAMA_CPP_EXECUTABLE",
+    checks: [isNotEmpty],
+  },
+  LlamaCppModelPath: {
+    envKey: "LLAMA_CPP_MODEL_PATH",
+    checks: [isNotEmpty],
+  },
+  LlamaCppContextSize: {
+    envKey: "LLAMA_CPP_CONTEXT_SIZE",
+    checks: [
+      isInteger,
+      (input) =>
+        Number(input) >= 512 && Number(input) <= 131072
+          ? null
+          : "Context size must be between 512 and 131072.",
+    ],
+  },
+  LlamaCppGpuLayers: {
+    envKey: "LLAMA_CPP_GPU_LAYERS",
+    checks: [isInteger, nonNegative],
+  },
+  LlamaCppThreads: {
+    envKey: "LLAMA_CPP_THREADS",
+    checks: [isInteger, nonZero],
+  },
+
   // KoboldCPP Settings
   KoboldCPPBasePath: {
     envKey: "KOBOLD_CPP_BASE_PATH",
@@ -1254,6 +1282,7 @@ function supportedLLM(input = "") {
     "azure",
     "anthropic",
     "gemini",
+    "llama.cpp",
     "lmstudio",
     "localai",
     "ollama",
