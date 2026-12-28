@@ -1,0 +1,31 @@
+name: Atlas frontend validation
+
+on:
+  push:
+    branches:
+      - "atlas/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-build:
+    name: Build Atlas frontend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+      - name: Build frontend
+        working-directory: frontend
+        env:
+          VITE_API_BASE: /api
+        run: npm run build
