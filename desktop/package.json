@@ -26,12 +26,22 @@
     "files": [
       "main.cjs",
       "preload.cjs",
-      "package.json"
+      "package.json",
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.md"
     ],
     "extraResources": [
       {
         "from": "runtime/node.exe",
         "to": "runtime/node.exe"
+      },
+      {
+        "from": "runtime/Node-LICENSE.txt",
+        "to": "licenses/Node.js-LICENSE.txt"
+      },
+      {
+        "from": "runtime/Node-LICENSES",
+        "to": "licenses/Node.js-LICENSES"
       },
       {
         "from": "../server",
