@@ -17,15 +17,15 @@ Atlas is a customized, self-hosted AI workspace based on AnythingLLM.
 - [x] Updated the web app title and PWA identity.
 - [ ] Replace all remaining upstream brand assets and references, including login illustrations and documentation.
 - [ ] Add a Windows desktop shell and hosted Windows build pipeline.
-- [ ] Add a secure local GGUF directory/model discovery flow. Existing LM Studio, Ollama, and OpenAI-compatible provider paths should remain usable without copying model files.
+- [x] Add a local llama.cpp provider that launches llama-server against an existing GGUF path without copying model weights.
 - [x] Add configurable Whisper.cpp executable/model paths and local microphone transcription through the Atlas server.
 - [ ] Run frontend/backend checks and produce Windows installer artifacts.
 
 ## Architecture notes
 
-The imported repository contains the AnythingLLM web frontend, server, and collector. The microphone Whisper.cpp provider now runs the configured executable on the machine hosting the Atlas server, using an existing model path directly and deleting temporary audio after transcription. A browser-only page cannot safely execute local binaries or browse arbitrary local model directories. The separate Electron desktop wrapper is still not included; it must be added for a self-contained Windows desktop installer.
+The imported repository contains the AnythingLLM web frontend, server, and collector. The microphone Whisper.cpp provider now runs the configured executable on the machine hosting the Atlas server, using an existing model path directly and deleting temporary audio after transcription. A browser-only page cannot safely execute local binaries or provide a native file picker. Atlas currently accepts absolute host paths in settings; the separate Electron desktop wrapper is still not included and is needed for a self-contained Windows installer and native file selection.
 
-GGUF files are model weights and are not included in this repository. Atlas should reference user-selected existing files or connect to a local inference server; it must not copy or redistribute model weights by default.
+GGUF files are model weights and are not included in this repository. The llama.cpp provider starts the configured llama-server bound to 127.0.0.1 and passes the original GGUF path directly to it; it does not copy or redistribute model weights.
 
 ## Licensing
 
