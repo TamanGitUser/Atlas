@@ -232,7 +232,7 @@ async function bootLocalServices() {
   collectorProcess = startService(
     dirs.node,
     path.join(dirs.collector, "index.js"),
-    app.getPath("userData"),
+    dirs.collector,
     env,
     "Atlas collector"
   );
@@ -241,7 +241,7 @@ async function bootLocalServices() {
   serverProcess = startService(
     dirs.node,
     path.join(dirs.server, "index.js"),
-    app.getPath("userData"),
+    dirs.server,
     env,
     "Atlas server"
   );
