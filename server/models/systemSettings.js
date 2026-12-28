@@ -947,6 +947,13 @@ const SystemSettings = {
       KoboldCPPTokenLimit: process.env.KOBOLD_CPP_MODEL_TOKEN_LIMIT,
       KoboldCPPMaxTokens: process.env.KOBOLD_CPP_MAX_TOKENS,
 
+      // Atlas local GGUF / llama.cpp configuration. Never expose host paths here.
+      LlamaCppExecutableConfigured: !!process.env.LLAMA_CPP_EXECUTABLE,
+      LlamaCppModelPathConfigured: !!process.env.LLAMA_CPP_MODEL_PATH,
+      LlamaCppContextSize: process.env.LLAMA_CPP_CONTEXT_SIZE || 4096,
+      LlamaCppGpuLayers: process.env.LLAMA_CPP_GPU_LAYERS || 0,
+      LlamaCppThreads: process.env.LLAMA_CPP_THREADS || 0,
+
       // Text Generation Web UI Keys
       TextGenWebUIBasePath: process.env.TEXT_GEN_WEB_UI_BASE_PATH,
       TextGenWebUITokenLimit: process.env.TEXT_GEN_WEB_UI_MODEL_TOKEN_LIMIT,
