@@ -26,6 +26,8 @@ export default function LlamaCppOptions({ settings }) {
         threads: String(result.threads || ""),
       });
       setCanEditPaths(true);
+    }).catch(() => {
+      if (active) setCanEditPaths(false);
     });
     return () => {
       active = false;
