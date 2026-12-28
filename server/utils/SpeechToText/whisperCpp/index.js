@@ -26,11 +26,11 @@ class WhisperCppSTT {
    * @returns {Promise<string>}
    */
   async transcribe(audioBuffer, filename = "audio.webm") {
-    const executable = path.resolve(this.executable);
-    const modelPath = path.resolve(this.modelPath);
-
-    if (!path.isAbsolute(executable) || !path.isAbsolute(modelPath))
+    if (!path.isAbsolute(this.executable) || !path.isAbsolute(this.modelPath))
       throw new Error("Whisper.cpp executable and model paths must be absolute paths.");
+
+    const executable = path.normalize(this.executable);
+    const modelPath = path.normalize(this.modelPath);
 
     await fs.access(executable).catch(() => {
       throw new Error("Whisper.cpp executable was not found. Check its configured path.");
