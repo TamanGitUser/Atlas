@@ -273,6 +273,9 @@ function openBrowserWindow() {
     show: false,
     backgroundColor: "#11131a",
     title: APP_NAME,
+    icon: app.isPackaged && fs.existsSync(resourcePath("atlas.ico"))
+      ? resourcePath("atlas.ico")
+      : undefined,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
