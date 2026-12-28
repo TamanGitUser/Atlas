@@ -49,6 +49,7 @@
         "to": "services/server",
         "filter": [
           "**/*",
+          "**/.prisma/**/*",
           "!**/.env",
           "!**/.env.*",
           "!**/__tests__/**",
