@@ -229,6 +229,14 @@ async function bootLocalServices() {
   log("Atlas is ready.");
 }
 
+function isLocalAppUrl(value) {
+  try {
+    return new URL(value).origin === APP_URL;
+  } catch {
+    return false;
+  }
+}
+
 function openBrowserWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -247,11 +255,12 @@ function openBrowserWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (!url.startsWith(APP_URL)) shell.openExternal(url);
+    if (!isLocalAppUrl(url) && /^https?:\\/\\//i.test(url))
+      shell.openExternal(url);
     return { action: "deny" };
   });
   mainWindow.webContents.on("will-navigate", (event, url) => {
-    if (!url.startsWith(APP_URL)) event.preventDefault();
+    if (!isLocalAppUrl(url)) event.preventDefault();
   });
   mainWindow.once("ready-to-show", () => mainWindow.show());
   mainWindow.on("closed", () => {
@@ -320,11 +329,19 @@ app.whenReady().then(async () => {
   }
 });
 
-app.on("before-quit", () => {
+let cleanupStarted = false;
+app.on("before-quit", (event) => {
+  if (cleanupStarted) return;
+  event.preventDefault();
+  cleanupStarted = true;
   shuttingDown = true;
-  stopChild(serverProcess, "Atlas server");
-  stopChild(collectorProcess, "Atlas collector");
-  logStream?.end();
+  Promise.all([
+    stopChild(serverProcess, "Atlas server"),
+    stopChild(collectorProcess, "Atlas collector"),
+  ]).finally(() => {
+    logStream?.end();
+    app.quit();
+  });
 });
 
 app.on("window-all-closed", () => {
