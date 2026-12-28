@@ -1,14 +1,9 @@
 import { createContext, useEffect, useState } from "react";
 import AtlasLogo from "./media/logo/atlas-mountain.svg";
-import DefaultLoginLogoLight from "./media/illustrations/login-logo.svg";
-import DefaultLoginLogoDark from "./media/illustrations/login-logo-light.svg";
 import System from "./models/system";
 
 export const REFETCH_LOGO_EVENT = "refetch-logo";
 
-function isLightMode() {
-  return document.documentElement.getAttribute("data-theme") === "light";
-}
 export const LogoContext = createContext();
 
 export function LogoProvider({ children }) {
