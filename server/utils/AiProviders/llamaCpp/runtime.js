@@ -40,8 +40,8 @@ class LlamaCppRuntime {
     const contextSize = Number(process.env.LLAMA_CPP_CONTEXT_SIZE || DEFAULT_CONTEXT);
     const gpuLayers = Number(process.env.LLAMA_CPP_GPU_LAYERS ?? DEFAULT_GPU_LAYERS);
     const threads = Number(process.env.LLAMA_CPP_THREADS || Math.min(os.cpus().length || 4, 8));
-    const port = Number(process.env.LLAMA_CPP_PORT || DEFAULT_PORT);
-    const alias = String(process.env.LLAMA_CPP_MODEL_ALIAS || "atlas-gguf");
+    const port = DEFAULT_PORT;
+    const alias = "atlas-gguf";
 
     if (!Number.isInteger(contextSize) || contextSize < 512 || contextSize > 131072)
       throw new Error("llama.cpp context size must be a whole number between 512 and 131072.");
