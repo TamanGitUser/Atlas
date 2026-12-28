@@ -205,12 +205,15 @@ export default function SpeechToTextProvider({ settings }) {
                 <input
                   type="text"
                   name="STTWhisperCppExecutable"
-                  defaultValue={whisperCppConfig?.executable || ""}
+                  value={whisperCppConfig?.executable || ""}
                   placeholder="C:\\tools\\whisper.cpp\\build\\bin\\Release\\whisper-cli.exe"
                   autoComplete="off"
                   spellCheck={false}
                   disabled={!canEditWhisperCppPaths}
-                  onChange={() => setHasChanges(true)}
+                  onChange={(event) => {
+                    setWhisperCppConfig((current) => ({ ...current, executable: event.target.value }));
+                    setHasChanges(true);
+                  }}
                   className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
                 />
               </div>
@@ -221,12 +224,15 @@ export default function SpeechToTextProvider({ settings }) {
                 <input
                   type="text"
                   name="STTWhisperCppModelPath"
-                  defaultValue={whisperCppConfig?.modelPath || ""}
+                  value={whisperCppConfig?.modelPath || ""}
                   placeholder="C:\\models\\ggml-base.bin"
                   autoComplete="off"
                   spellCheck={false}
                   disabled={!canEditWhisperCppPaths}
-                  onChange={() => setHasChanges(true)}
+                  onChange={(event) => {
+                    setWhisperCppConfig((current) => ({ ...current, modelPath: event.target.value }));
+                    setHasChanges(true);
+                  }}
                   className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
                 />
               </div>
