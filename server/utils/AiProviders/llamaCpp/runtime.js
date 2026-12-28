@@ -109,6 +109,8 @@ class LlamaCppRuntime {
       "--ctx-size", String(config.contextSize),
       "--n-gpu-layers", String(config.gpuLayers),
       "--threads", String(config.threads),
+      "--cors-origins",
+      "http://127.0.0.1:3001,http://localhost:3001",
     ];
 
     const child = spawn(config.executable, args, {
