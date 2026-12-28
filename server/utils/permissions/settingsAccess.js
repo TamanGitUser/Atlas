@@ -65,6 +65,11 @@ const ADMIN_ONLY_ENV_KEYS = [
   "DisableTelemetry",
   "STTWhisperCppExecutable",
   "STTWhisperCppModelPath",
+  "LlamaCppExecutable",
+  "LlamaCppModelPath",
+  "LlamaCppContextSize",
+  "LlamaCppGpuLayers",
+  "LlamaCppThreads",
 ];
 
 /**
