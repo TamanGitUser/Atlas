@@ -28,8 +28,7 @@
       "preload.cjs",
       "package.json",
       "LICENSE",
-      "THIRD_PARTY_NOTICES.md",
-      "node_modules/**/*"
+      "THIRD_PARTY_NOTICES.md"
     ],
     "extraResources": [
       {
