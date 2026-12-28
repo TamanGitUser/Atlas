@@ -1,0 +1,105 @@
+name: Atlas Windows desktop build
+
+on:
+  push:
+    branches:
+      - "atlas/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-desktop-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  windows-installer:
+    name: Build Atlas Windows installer
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            desktop/package-lock.json
+
+      - name: Install Yarn Classic
+        run: npm install --global yarn@1.22.22
+
+      - name: Install and build frontend
+        working-directory: frontend
+        env:
+          VITE_API_BASE: /api
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm run build
+
+      - name: Prepare production frontend
+        shell: pwsh
+        run: |
+          if (Test-Path server/public) {
+            Remove-Item server/public -Recurse -Force
+          }
+          New-Item -ItemType Directory -Force server/public | Out-Null
+          Copy-Item frontend/dist/* server/public -Recurse -Force
+
+      - name: Install server dependencies and generate Prisma client
+        working-directory: server
+        run: |
+          yarn install --production --network-timeout 100000
+          yarn prisma generate
+
+      - name: Install collector dependencies
+        working-directory: collector
+        env:
+          PUPPETEER_DOWNLOAD_BASE_URL: https://storage.googleapis.com/chrome-for-testing-public
+        run: yarn install --production --network-timeout 100000
+
+      - name: Bundle matching Node.js runtime
+        shell: pwsh
+        run: |
+          $nodeVersion = node -p "process.version"
+          $runtimeDir = Join-Path $PWD "desktop/runtime"
+          $extractDir = Join-Path $runtimeDir "extract"
+          New-Item -ItemType Directory -Force $extractDir | Out-Null
+          $archive = Join-Path $runtimeDir "node-runtime.zip"
+          $archiveUrl = "https://nodejs.org/dist/$nodeVersion/node-$nodeVersion-win-x64.zip"
+          Invoke-WebRequest -Uri $archiveUrl -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $extractDir -Force
+          $nodeFolder = Get-ChildItem $extractDir -Directory | Select-Object -First 1
+          Copy-Item (Join-Path $nodeFolder.FullName "node.exe") (Join-Path $runtimeDir "node.exe") -Force
+          Copy-Item (Join-Path $nodeFolder.FullName "LICENSE") (Join-Path $runtimeDir "Node-LICENSE.txt") -Force
+          if (Test-Path (Join-Path $nodeFolder.FullName "LICENSES")) {
+            Copy-Item (Join-Path $nodeFolder.FullName "LICENSES") (Join-Path $runtimeDir "Node-LICENSES") -Recurse -Force
+          }
+          Remove-Item $extractDir -Recurse -Force
+          Remove-Item $archive -Force
+
+      - name: Install desktop packaging dependencies
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Check desktop JavaScript syntax
+        run: |
+          node --check desktop/main.cjs
+          node --check desktop/preload.cjs
+
+      - name: Build NSIS installer
+        working-directory: desktop
+        run: npm run dist:win
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Atlas-Windows-Installer
+          path: desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 14
