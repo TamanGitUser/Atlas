@@ -272,6 +272,46 @@ export default function SpeechToTextProvider({ settings }) {
                   )}
                 </div>
               </div>
+              <div>
+                <label className="text-white text-sm font-semibold block mb-2">
+                  FFmpeg executable (optional)
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    name="FfmpegExecutable"
+                    value={whisperCppConfig?.ffmpegPath || ""}
+                    placeholder="Leave blank to use ffmpeg from PATH"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={!canEditWhisperCppPaths}
+                    onChange={(event) => {
+                      setWhisperCppConfig((current) => ({ ...current, ffmpegPath: event.target.value }));
+                      setHasChanges(true);
+                    }}
+                    className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+                  />
+                  {window.atlasDesktop?.selectFile && (
+                    <button
+                      type="button"
+                      disabled={!canEditWhisperCppPaths}
+                      onClick={async () => {
+                        const selected = await window.atlasDesktop.selectFile("ffmpeg-executable");
+                        if (selected) {
+                          setWhisperCppConfig((current) => ({ ...current, ffmpegPath: selected }));
+                          setHasChanges(true);
+                        }
+                      }}
+                      className="px-4 py-2 rounded-lg bg-theme-settings-input-bg text-theme-text-primary text-sm hover:bg-white/10 disabled:opacity-50"
+                    >
+                      Browse
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs leading-[18px] text-white/50 mt-2 max-w-2xl">
+                  FFmpeg is required to convert browser recordings to WAV. Leave this blank when ffmpeg.exe is already available in your Windows PATH.
+                </p>
+              </div>
             </div>
             {!canEditWhisperCppPaths && (
               <p className="text-xs text-white/60 max-w-2xl">
