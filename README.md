@@ -14,7 +14,7 @@ Atlas is under active development. The upstream application source has been impo
 
 ### Planned capabilities
 
-- A dark, low-glare interface with restrained ice-blue accents.
+- A dark, low-glare interface with muted lavender accents and an ice-blue mountain mark.
 - A Windows desktop application and installer, built through GitHub Actions.
 - Connections to existing local model runtimes such as Ollama and LM Studio.
 - Direct llama.cpp GGUF loading that points to existing model files without copying them.
@@ -25,7 +25,7 @@ Atlas is under active development. The upstream application source has been impo
 
 See [ATLAS-ROADMAP.md](ATLAS-ROADMAP.md) for implementation status and architecture notes.
 
-The imported upstream project is a multi-service application with a React frontend, Node.js server, and document collector. The desktop wrapper is a separate component and is still required for a self-contained Windows installer. The local GGUF provider starts llama-server on the Atlas host and points it at the original model file. The Whisper.cpp microphone provider also runs on the Atlas host; neither feature launches executables from browser JavaScript. Absolute paths are currently entered in settings; native file pickers await the desktop wrapper.
+The imported upstream project is a multi-service application with a React frontend, Node.js server, and document collector. An Electron desktop shell and GitHub Actions Windows installer workflow are now included. The desktop app runs the services locally, stores its database and settings in the user's application-data folder, binds the services to loopback, and exposes restricted native file dialogs for GGUF and Whisper files. The installer still needs a successful CI build and runtime smoke test before it is considered release-ready.
 
 ## Licensing and attribution
 
