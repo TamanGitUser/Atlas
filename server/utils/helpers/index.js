@@ -585,7 +585,7 @@ function getBaseLLMProviderModel({ provider = null } = {}) {
     case "litellm":
       return process.env.LITE_LLM_MODEL_PREF;
     case "llama.cpp":
-      return process.env.LLAMA_CPP_MODEL_ALIAS || "atlas-gguf";
+      return "atlas-gguf";
     case "generic-openai":
       return process.env.GENERIC_OPEN_AI_MODEL_PREF;
     case "bedrock":
