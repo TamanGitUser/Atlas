@@ -638,13 +638,11 @@ function systemEndpoints(app) {
 
   app.get(
     "/system/local-whisper-config",
-    [validatedRequest],
-    async (request, response) => {
+    [validatedRequest, flexUserRoleValid([ROLES.admin])],
+    async (_request, response) => {
       try {
         // Local executable and model paths are private host configuration.
-        // In multi-user mode only an administrator may read them.
-        if (multiUserMode(response) && response.locals?.user?.role !== "admin")
-          return response.sendStatus(403).end();
+        // flexUserRoleValid allows single-user mode and admins only in multi-user mode.
 
         return response.status(200).json({
           executable: process.env.STT_WHISPER_CPP_EXECUTABLE || "",
@@ -659,13 +657,11 @@ function systemEndpoints(app) {
 
   app.get(
     "/system/local-llama-config",
-    [validatedRequest],
-    async (request, response) => {
+    [validatedRequest, flexUserRoleValid([ROLES.admin])],
+    async (_request, response) => {
       try {
         // These paths point to executable code and files on the host machine.
-        // In multi-user mode only an administrator may read them.
-        if (multiUserMode(response) && response.locals?.user?.role !== "admin")
-          return response.sendStatus(403).end();
+        // flexUserRoleValid allows single-user mode and admins only in multi-user mode.
 
         return response.status(200).json({
           executable: process.env.LLAMA_CPP_EXECUTABLE || "",
