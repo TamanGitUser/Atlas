@@ -12,16 +12,15 @@ export function LogoProvider({ children }) {
   const [isCustomLogo, setIsCustomLogo] = useState(false);
 
   async function fetchInstanceLogo() {
-    const DefaultLoginLogo = AtlasLogo;
     try {
       const { isCustomLogo, logoURL } = await System.fetchLogo();
-      if (logoURL) {
+      if (isCustomLogo && logoURL) {
         setLogo(logoURL);
-        setLoginLogo(isCustomLogo ? logoURL : DefaultLoginLogo);
-        setIsCustomLogo(isCustomLogo);
+        setLoginLogo(logoURL);
+        setIsCustomLogo(true);
       } else {
         setLogo(AtlasLogo);
-        setLoginLogo(DefaultLoginLogo);
+        setLoginLogo(AtlasLogo);
         setIsCustomLogo(false);
       }
     } catch (err) {
