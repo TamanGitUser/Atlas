@@ -28,7 +28,8 @@
       "preload.cjs",
       "package.json",
       "LICENSE",
-      "THIRD_PARTY_NOTICES.md"
+      "THIRD_PARTY_NOTICES.md",
+      "node_modules/dotenv/**/*"
     ],
     "extraResources": [
       {
