@@ -1,36 +1,101 @@
 const fs = require("fs/promises");
+const os = require("os");
 const path = require("path");
-const { v4 } = require("uuid");
-const { CollectorApi } = require("../collectorApi");
-const { hotdirPath, isWithin } = require("../files");
+const { spawn } = require("child_process");
+
+const FFMPEG_TIMEOUT_MS = 3 * 60 * 1000;
+const MAX_FFMPEG_ERROR_OUTPUT = 12_000;
 
 /**
- * Convert an audio buffer to a 16kHz mono WAV buffer via the collector's
- * FFMPEG wrapper. Use this when the downstream STT provider (e.g. Lemonade)
- * runs a whisper.cpp backend that rejects webm/opus input.
+ * Convert an audio buffer to a 16kHz mono WAV buffer for local Whisper.
+ * Uses FFMPEG_PATH when configured, otherwise resolves ffmpeg from PATH.
+ * This intentionally runs in the server process so desktop settings take
+ * effect immediately without restarting the document collector.
+ *
  * @param {Buffer} audioBuffer - Source audio buffer.
- * @param {string} extension - Source file extension including the leading dot (e.g. ".webm").
+ * @param {string} extension - Source file extension including the leading dot.
  * @returns {Promise<Buffer>} The converted WAV buffer.
  */
 async function convertAudioBufferToWav(audioBuffer, extension) {
-  let wavPath = null;
-  const sourceFilename = `stt-${v4()}${extension}`;
-  const sourcePath = path.resolve(hotdirPath, sourceFilename);
-  if (!isWithin(hotdirPath, sourcePath))
-    throw new Error("Source path is outside the hotdir.");
+  const workingDirectory = await fs.mkdtemp(
+    path.join(os.tmpdir(), "atlas-stt-")
+  );
+  const sourcePath = path.join(workingDirectory, `recording${extension}`);
+  const wavPath = path.join(workingDirectory, "recording.wav");
+  const executable = String(process.env.FFMPEG_PATH || "ffmpeg").trim();
 
   try {
     await fs.writeFile(sourcePath, audioBuffer);
-    const result = await new CollectorApi().convertAudioToWav(sourceFilename);
-    if (!result?.success || !result?.wavFilename)
-      throw new Error(result?.reason || "Audio conversion failed.");
-
-    wavPath = path.resolve(hotdirPath, result.wavFilename);
+    await runFfmpeg(executable, [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-y",
+      "-i",
+      sourcePath,
+      "-ar",
+      "16000",
+      "-ac",
+      "1",
+      "-c:a",
+      "pcm_f32le",
+      wavPath,
+    ]);
     return await fs.readFile(wavPath);
   } finally {
-    await fs.rm(sourcePath, { force: true }).catch(() => {});
-    if (wavPath) await fs.rm(wavPath, { force: true }).catch(() => {});
+    await fs.rm(workingDirectory, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/**
+ * Run FFmpeg without a shell to safely handle paths containing spaces.
+ * @param {string} executable
+ * @param {string[]} args
+ * @returns {Promise<void>}
+ */
+function runFfmpeg(executable, args) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let stderr = "";
+    const child = spawn(executable, args, {
+      windowsHide: true,
+      stdio: ["ignore", "ignore", "pipe"],
+      shell: false,
+    });
+
+    const timer = setTimeout(() => {
+      child.kill();
+      finish(new Error("FFmpeg audio conversion timed out after three minutes."));
+    }, FFMPEG_TIMEOUT_MS);
+
+    function finish(error) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve();
+    }
+
+    child.stderr.on("data", (chunk) => {
+      if (stderr.length < MAX_FFMPEG_ERROR_OUTPUT)
+        stderr += chunk.toString().slice(0, MAX_FFMPEG_ERROR_OUTPUT - stderr.length);
+    });
+    child.once("error", (error) => {
+      finish(
+        new Error(
+          `Could not start FFmpeg. Install FFmpeg or select ffmpeg.exe in Atlas audio settings. ${error.message}`
+        )
+      );
+    });
+    child.once("close", (code) => {
+      if (code === 0) return finish(null);
+      finish(
+        new Error(
+          `FFmpeg exited with code ${code}.${stderr ? ` ${stderr.trim()}` : ""}`
+        )
+      );
+    });
+  });
 }
 
 module.exports = { convertAudioBufferToWav };
