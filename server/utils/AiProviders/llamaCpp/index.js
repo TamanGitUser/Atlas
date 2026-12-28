@@ -18,7 +18,9 @@ class LlamaCppLLM extends GenericOpenAiLLM {
     };
     process.env.GENERIC_OPEN_AI_BASE_PATH = baseURL;
     process.env.GENERIC_OPEN_AI_MODEL_PREF = modelAlias;
-    delete process.env.GENERIC_OPEN_AI_API_KEY;
+    // The OpenAI SDK requires a key, but llama-server does not validate it
+    // unless its optional API-key protection is enabled.
+    process.env.GENERIC_OPEN_AI_API_KEY = "atlas-local";
     delete process.env.GENERIC_OPEN_AI_CUSTOM_HEADERS;
     try {
       super(embedder, modelAlias);
