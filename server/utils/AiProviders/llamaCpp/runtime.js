@@ -109,7 +109,6 @@ class LlamaCppRuntime {
       "--ctx-size", String(config.contextSize),
       "--n-gpu-layers", String(config.gpuLayers),
       "--threads", String(config.threads),
-      "--no-webui",
     ];
 
     const child = spawn(config.executable, args, {
