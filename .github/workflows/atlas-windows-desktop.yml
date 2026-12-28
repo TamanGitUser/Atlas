@@ -60,6 +60,9 @@ jobs:
           PUPPETEER_CACHE_DIR: ${{ github.workspace }}/collector/puppeteer-cache
         run: yarn install --production --network-timeout 100000
 
+      - name: Generate Atlas Windows icon
+        run: node desktop/scripts/create-icon.cjs
+
       - name: Bundle matching Node.js runtime
         shell: pwsh
         run: |
