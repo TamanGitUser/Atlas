@@ -37,7 +37,7 @@ function serviceDirectories() {
 }
 
 function quoteEnv(value) {
-  return `"${String(value).replace(/\\/g, "/").replace(/"/g, '\\"')} "`.trim();
+  return `"${String(value).replace(/\\/g, "/").replace(/"/g, '\\"')}"`;
 }
 
 async function ensureUserEnvironment() {
@@ -255,8 +255,13 @@ function openBrowserWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (!isLocalAppUrl(url) && /^https?:\\/\\//i.test(url))
-      shell.openExternal(url);
+    if (!isLocalAppUrl(url)) {
+      try {
+        const protocol = new URL(url).protocol;
+        if (["http:", "https:", "mailto:", "tel:"].includes(protocol))
+          shell.openExternal(url);
+      } catch {}
+    }
     return { action: "deny" };
   });
   mainWindow.webContents.on("will-navigate", (event, url) => {
