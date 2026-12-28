@@ -222,6 +222,9 @@ function getLLMProviderConnector({ provider = null, model = null } = {}) {
     case "litellm":
       const { LiteLLM } = require("../AiProviders/liteLLM");
       return new LiteLLM(embedder, model);
+    case "llama.cpp":
+      const { LlamaCppLLM } = require("../AiProviders/llamaCpp");
+      return new LlamaCppLLM(embedder, model);
     case "generic-openai":
       const { GenericOpenAiLLM } = require("../AiProviders/genericOpenAi");
       return new GenericOpenAiLLM(embedder, model);
@@ -461,6 +464,9 @@ function getLLMProviderClass({ provider = null } = {}) {
     case "litellm":
       const { LiteLLM } = require("../AiProviders/liteLLM");
       return LiteLLM;
+    case "llama.cpp":
+      const { LlamaCppLLM } = require("../AiProviders/llamaCpp");
+      return LlamaCppLLM;
     case "generic-openai":
       const { GenericOpenAiLLM } = require("../AiProviders/genericOpenAi");
       return GenericOpenAiLLM;
@@ -578,6 +584,8 @@ function getBaseLLMProviderModel({ provider = null } = {}) {
       return process.env.COHERE_MODEL_PREF;
     case "litellm":
       return process.env.LITE_LLM_MODEL_PREF;
+    case "llama.cpp":
+      return process.env.LLAMA_CPP_MODEL_ALIAS || "atlas-gguf";
     case "generic-openai":
       return process.env.GENERIC_OPEN_AI_MODEL_PREF;
     case "bedrock":
