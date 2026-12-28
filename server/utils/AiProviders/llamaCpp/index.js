@@ -10,19 +10,31 @@ class LlamaCppLLM extends GenericOpenAiLLM {
 
     // Reuse the existing OpenAI-compatible provider implementation while
     // keeping its generic-provider environment untouched after construction.
-    const previousBasePath = process.env.GENERIC_OPEN_AI_BASE_PATH;
-    const previousModelPref = process.env.GENERIC_OPEN_AI_MODEL_PREF;
+    const previous = {
+      basePath: process.env.GENERIC_OPEN_AI_BASE_PATH,
+      modelPref: process.env.GENERIC_OPEN_AI_MODEL_PREF,
+      apiKey: process.env.GENERIC_OPEN_AI_API_KEY,
+      customHeaders: process.env.GENERIC_OPEN_AI_CUSTOM_HEADERS,
+    };
     process.env.GENERIC_OPEN_AI_BASE_PATH = baseURL;
     process.env.GENERIC_OPEN_AI_MODEL_PREF = modelAlias;
+    delete process.env.GENERIC_OPEN_AI_API_KEY;
+    delete process.env.GENERIC_OPEN_AI_CUSTOM_HEADERS;
     try {
       super(embedder, modelAlias);
     } finally {
-      if (previousBasePath === undefined)
+      if (previous.basePath === undefined)
         delete process.env.GENERIC_OPEN_AI_BASE_PATH;
-      else process.env.GENERIC_OPEN_AI_BASE_PATH = previousBasePath;
-      if (previousModelPref === undefined)
+      else process.env.GENERIC_OPEN_AI_BASE_PATH = previous.basePath;
+      if (previous.modelPref === undefined)
         delete process.env.GENERIC_OPEN_AI_MODEL_PREF;
-      else process.env.GENERIC_OPEN_AI_MODEL_PREF = previousModelPref;
+      else process.env.GENERIC_OPEN_AI_MODEL_PREF = previous.modelPref;
+      if (previous.apiKey === undefined)
+        delete process.env.GENERIC_OPEN_AI_API_KEY;
+      else process.env.GENERIC_OPEN_AI_API_KEY = previous.apiKey;
+      if (previous.customHeaders === undefined)
+        delete process.env.GENERIC_OPEN_AI_CUSTOM_HEADERS;
+      else process.env.GENERIC_OPEN_AI_CUSTOM_HEADERS = previous.customHeaders;
     }
 
     this.className = "LlamaCppLLM";
