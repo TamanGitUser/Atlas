@@ -222,16 +222,19 @@ app.all("*", function (_, response) {
   response.sendStatus(200);
 });
 
-app
-  .listen(COLLECTOR_PORT, async () => {
-    await wipeCollectorStorage();
-    console.log(`Document processor app listening on port ${COLLECTOR_PORT}`);
-  })
-  .on("error", function (_) {
-    process.once("SIGUSR2", function () {
-      process.kill(process.pid, "SIGUSR2");
-    });
-    process.on("SIGINT", function () {
-      process.kill(process.pid, "SIGINT");
-    });
+const onListening = async () => {
+  await wipeCollectorStorage();
+  console.log(`Document processor app listening on port ${COLLECTOR_PORT}`);
+};
+const collectorHost = process.env.COLLECTOR_HOST || null;
+const collectorServer = collectorHost
+  ? app.listen(COLLECTOR_PORT, collectorHost, onListening)
+  : app.listen(COLLECTOR_PORT, onListening);
+collectorServer.on("error", function (_) {
+  process.once("SIGUSR2", function () {
+    process.kill(process.pid, "SIGUSR2");
   });
+  process.on("SIGINT", function () {
+    process.kill(process.pid, "SIGINT");
+  });
+});
