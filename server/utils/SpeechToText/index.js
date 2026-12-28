@@ -16,6 +16,9 @@ function getSTTProvider() {
     case "groq":
       const { GroqSTT } = require("./groq");
       return new GroqSTT();
+    case "whisper.cpp":
+      const { WhisperCppSTT } = require("./whisperCpp");
+      return new WhisperCppSTT();
     default:
       throw new Error(
         `STT_PROVIDER "${provider}" is not a server-side provider.`
