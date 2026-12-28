@@ -1,0 +1,35 @@
+name: Import AnythingLLM upstream
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Atlas
+        uses: actions/checkout@v4
+
+      - name: Import upstream source
+        env:
+          UPSTREAM_URL: https://github.com/Mintplex-Labs/anything-llm.git
+        run: |
+          git clone --depth 1 "$UPSTREAM_URL" /tmp/anything-llm
+          rsync -a --delete --exclude='.git' --exclude='.github/' /tmp/anything-llm/ ./
+          # Keep Atlas-owned automation separate from upstream automation.
+          mkdir -p .github/workflows
+
+      - name: Commit imported source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No upstream changes to import."
+          else
+            git commit -m "Import AnythingLLM upstream source"
+            git push
+          fi
