@@ -307,6 +307,9 @@ const FILE_PICKER_FILTERS = {
   "whisper-model": [
     { name: "Whisper.cpp model files", extensions: ["bin"] },
   ],
+  "ffmpeg-executable": [
+    { name: "FFmpeg executable", extensions: ["exe"] },
+  ],
 };
 
 ipcMain.handle("atlas:select-file", async (_event, purpose) => {
