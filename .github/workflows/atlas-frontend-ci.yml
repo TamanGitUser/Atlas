@@ -51,6 +51,7 @@ jobs:
           node --check collector/index.js
           node --check collector/utils/constants.js
           node --check collector/utils/files/index.js
+          node --check collector/utils/WhisperProviders/ffmpeg/index.js
           node --check desktop/main.cjs
           node --check desktop/preload.cjs
           node --check desktop/scripts/create-icon.cjs
