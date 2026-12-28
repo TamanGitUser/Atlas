@@ -15,6 +15,7 @@ import PerplexityLogo from "@/media/llmprovider/perplexity.png";
 import OpenRouterLogo from "@/media/llmprovider/openrouter.jpeg";
 import GroqLogo from "@/media/llmprovider/groq.png";
 import KoboldCPPLogo from "@/media/llmprovider/koboldcpp.png";
+import AtlasLogo from "@/media/logo/atlas-mountain.svg";
 import TextGenWebUILogo from "@/media/llmprovider/text-generation-webui.png";
 import LiteLLMLogo from "@/media/llmprovider/litellm.png";
 import AWSBedrockLogo from "@/media/llmprovider/bedrock.png";
@@ -193,7 +194,7 @@ const LLMS = [
   {
     name: "GGUF (llama.cpp)",
     value: "llama.cpp",
-    logo: KoboldCPPLogo,
+    logo: AtlasLogo,
     options: (settings) => <LlamaCppOptions settings={settings} />,
     description:
       "Run an existing GGUF model from its current file location without copying it.",
