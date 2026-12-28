@@ -8,6 +8,11 @@ const KEY_MAPPING = {
     postUpdate: [
       require("../AiProviders/embeddedLemonade/config")
         .manageEngineOnProviderChange,
+      async (_key, previousProvider, nextProvider) => {
+        if (previousProvider === "llama.cpp" && nextProvider !== "llama.cpp") {
+          await require("../AiProviders/llamaCpp/runtime").llamaCppRuntime.stop();
+        }
+      },
     ],
   },
   // Model Router Settings
