@@ -17,15 +17,15 @@ Atlas is under active development. The upstream application source has been impo
 - A dark, low-glare interface with restrained ice-blue accents.
 - A Windows desktop application and installer, built through GitHub Actions.
 - Connections to existing local model runtimes such as Ollama and LM Studio.
-- GGUF model selection that references existing files rather than copying them.
-- Configurable Whisper.cpp executable and model paths for local microphone transcription.
+- Direct llama.cpp GGUF loading that points to existing model files without copying them.
+- Configurable Whisper.cpp executable and model paths for local Ctrl+M microphone transcription.
 - Preservation of upstream AnythingLLM workspace, document, chat, and agent functionality.
 
 ## Development
 
 See [ATLAS-ROADMAP.md](ATLAS-ROADMAP.md) for implementation status and architecture notes.
 
-The imported upstream project is a multi-service application with a React frontend, Node.js server, and document collector. The desktop wrapper is a separate component and is still required for a self-contained Windows installer. The current Whisper.cpp provider runs on the machine hosting the Atlas server; it does not launch executables from the browser.
+The imported upstream project is a multi-service application with a React frontend, Node.js server, and document collector. The desktop wrapper is a separate component and is still required for a self-contained Windows installer. The local GGUF provider starts llama-server on the Atlas host and points it at the original model file. The Whisper.cpp microphone provider also runs on the Atlas host; neither feature launches executables from browser JavaScript. Absolute paths are currently entered in settings; native file pickers await the desktop wrapper.
 
 ## Licensing and attribution
 
