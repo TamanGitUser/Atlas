@@ -52,7 +52,7 @@ export default function TranscriptionModelPreference() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const form = e.target;
+    const form = formRef.current;
     const data = {
       WhisperProvider: selectedProvider,
       SpeechToTextProvider: speechProvider,
@@ -124,7 +124,7 @@ export default function TranscriptionModelPreference() {
               <div className="w-full justify-end flex">
                 {hasChanges && (
                   <CTAButton
-                    onClick={() => formRef.current?.requestSubmit()}
+                    onClick={(event) => handleSubmit(event)}
                     className="mt-3 mr-0 -mb-14 z-10"
                   >
                     {saving ? "Saving..." : "Save changes"}
