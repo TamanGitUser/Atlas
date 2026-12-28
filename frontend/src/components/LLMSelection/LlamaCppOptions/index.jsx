@@ -122,7 +122,8 @@ export default function LlamaCppOptions({ settings }) {
             value={config.contextSize}
             onChange={(event) => setField("contextSize", event.target.value)}
             className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none block w-full p-2.5"
-          />
+          disabled={!canEditPaths}
+            />
         </div>
 
         <div className="flex flex-col w-48 gap-y-2">
@@ -145,7 +146,8 @@ export default function LlamaCppOptions({ settings }) {
             value={config.gpuLayers}
             onChange={(event) => setField("gpuLayers", event.target.value)}
             className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none block w-full p-2.5"
-          />
+          disabled={!canEditPaths}
+            />
         </div>
 
         <div className="flex flex-col w-48 gap-y-2">
@@ -169,7 +171,8 @@ export default function LlamaCppOptions({ settings }) {
             onChange={(event) => setField("threads", event.target.value)}
             placeholder="Automatic"
             className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none block w-full p-2.5"
-          />
+          disabled={!canEditPaths}
+            />
         </div>
       </div>
 
