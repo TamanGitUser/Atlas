@@ -110,7 +110,6 @@ class LlamaCppRuntime {
       "--n-gpu-layers", String(config.gpuLayers),
       "--threads", String(config.threads),
       "--no-webui",
-      "--cors-origins", "localhost",
     ];
 
     const child = spawn(config.executable, args, {
