@@ -32,18 +32,28 @@ class WhisperCppSTT {
     const executable = path.normalize(this.executable);
     const modelPath = path.normalize(this.modelPath);
 
-    await fs.access(executable).catch(() => {
+    const executableStat = await fs.stat(executable).catch(() => null);
+    if (!executableStat?.isFile())
       throw new Error("Whisper.cpp executable was not found. Check its configured path.");
-    });
     const modelStat = await fs.stat(modelPath).catch(() => null);
     if (!modelStat?.isFile())
       throw new Error("Whisper.cpp model file was not found. Check its configured path.");
 
     const extension = path.extname(filename).toLowerCase() || ".webm";
-    const wavBuffer =
-      extension === ".wav"
-        ? audioBuffer
-        : await convertAudioBufferToWav(audioBuffer, extension);
+    const supportedExtensions = new Set([
+      ".webm",
+      ".ogg",
+      ".wav",
+      ".mp3",
+      ".m4a",
+      ".mp4",
+      ".flac",
+    ]);
+    if (!supportedExtensions.has(extension))
+      throw new Error("Unsupported audio format for local Whisper.cpp transcription.");
+
+    // Normalize even WAV files to the 16 kHz mono format expected by Whisper.
+    const wavBuffer = await convertAudioBufferToWav(audioBuffer, extension);
 
     const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "atlas-whisper-"));
     const inputPath = path.join(workDir, "recording.wav");
@@ -85,8 +95,10 @@ function runWhisper(executable, args) {
     let settled = false;
     let stderr = "";
     const child = spawn(executable, args, {
+      cwd: path.dirname(executable),
       windowsHide: true,
       stdio: ["ignore", "ignore", "pipe"],
+      shell: false,
     });
 
     const timer = setTimeout(() => {
