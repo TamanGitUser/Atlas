@@ -46,12 +46,16 @@ export default function TranscriptionModelPreference() {
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedProvider, setSelectedProvider] = useState(null);
+  const [speechProvider, setSpeechProvider] = useState("native");
   const { t } = useTranslation();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     const form = e.target;
-    const data = { WhisperProvider: selectedProvider };
+    const data = {
+      WhisperProvider: selectedProvider,
+      SpeechToTextProvider: speechProvider,
+    };
     const formData = new FormData(form);
 
     for (var [key, value] of formData.entries()) data[key] = value;
@@ -77,6 +81,7 @@ export default function TranscriptionModelPreference() {
       const _settings = await System.keys();
       setSettings(_settings);
       setSelectedProvider(_settings?.WhisperProvider || "local");
+      setSpeechProvider(_settings?.SpeechToTextProvider || "native");
       setLoading(false);
     }
     fetchKeys();
@@ -126,7 +131,7 @@ export default function TranscriptionModelPreference() {
                 )}
               </div>
               <div className="text-base font-bold text-white mt-6 mb-4">
-                {t("transcription.provider")}
+                Document transcription provider
               </div>
               <div className="relative">
                 <ProviderSearchMenu
@@ -156,6 +161,76 @@ export default function TranscriptionModelPreference() {
                   PROVIDERS.find(
                     (provider) => provider.value === selectedProvider
                   )?.options(settings)}
+              </div>
+              <div
+                onChange={() => setHasChanges(true)}
+                className="mt-10 pt-7 border-t border-white/10 flex flex-col gap-y-4"
+              >
+                <div>
+                  <p className="text-base font-bold text-white">
+                    Microphone input (Ctrl+M)
+                  </p>
+                  <p className="text-xs leading-[18px] text-white/60 mt-1">
+                    Choose how Atlas transcribes microphone recordings. Whisper.cpp runs on the machine hosting the Atlas server and references your existing model file without copying it.
+                  </p>
+                </div>
+                <div className="flex flex-col w-60">
+                  <label className="text-white text-sm font-semibold block mb-3">
+                    Microphone transcription engine
+                  </label>
+                  <select
+                    name="SpeechToTextProvider"
+                    value={speechProvider}
+                    onChange={(e) => {
+                      setSpeechProvider(e.target.value);
+                      setHasChanges(true);
+                    }}
+                    className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg block w-full p-2.5"
+                  >
+                    <option value="native">Browser built-in (Xenova)</option>
+                    <option value="whisper.cpp">Whisper.cpp (local executable)</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="lemonade">Lemonade</option>
+                    <option value="deepgram">Deepgram</option>
+                    <option value="groq">Groq</option>
+                    <option value="generic-openai">OpenAI-compatible API</option>
+                  </select>
+                </div>
+                {speechProvider === "whisper.cpp" && (
+                  <div className="flex flex-wrap gap-6">
+                    <div className="flex flex-col w-full max-w-xl">
+                      <label className="text-white text-sm font-semibold block mb-2">
+                        Whisper.cpp executable
+                      </label>
+                      <input
+                        type="text"
+                        name="STTWhisperCppExecutable"
+                        defaultValue={settings?.STTWhisperCppExecutable || ""}
+                        placeholder="C:\\tools\\whisper.cpp\\build\\bin\\Release\\whisper-cli.exe"
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5"
+                      />
+                    </div>
+                    <div className="flex flex-col w-full max-w-xl">
+                      <label className="text-white text-sm font-semibold block mb-2">
+                        Whisper model file
+                      </label>
+                      <input
+                        type="text"
+                        name="STTWhisperCppModelPath"
+                        defaultValue={settings?.STTWhisperCppModelPath || ""}
+                        placeholder="C:\\models\\ggml-base.bin"
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5"
+                      />
+                    </div>
+                    <p className="text-xs text-white/60 max-w-2xl">
+                      Enter absolute paths. Atlas invokes whisper-cli without a shell, converts microphone audio to WAV, and deletes temporary recordings after transcription. The executable and model must already exist on the Atlas server machine.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </form>
