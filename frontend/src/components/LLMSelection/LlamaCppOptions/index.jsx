@@ -55,17 +55,32 @@ export default function LlamaCppOptions({ settings }) {
         <label className="text-white text-sm font-semibold">
           llama-server executable
         </label>
-        <input
-          type="text"
-          name="LlamaCppExecutable"
-          value={config.executable}
-          onChange={(event) => setField("executable", event.target.value)}
-          disabled={!canEditPaths}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="C:/tools/llama.cpp/llama-server.exe"
-          className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
-        />
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            name="LlamaCppExecutable"
+            value={config.executable}
+            onChange={(event) => setField("executable", event.target.value)}
+            disabled={!canEditPaths}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="C:/tools/llama.cpp/llama-server.exe"
+            className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+          />
+          {window.atlasDesktop?.selectFile && (
+            <button
+              type="button"
+              disabled={!canEditPaths}
+              onClick={async () => {
+                const selected = await window.atlasDesktop.selectFile("llama-server");
+                if (selected) setField("executable", selected);
+              }}
+              className="px-4 py-2 rounded-lg bg-theme-settings-input-bg text-theme-text-primary text-sm hover:bg-white/10 disabled:opacity-50"
+            >
+              Browse
+            </button>
+          )}
+        </div>
         <p className="text-xs text-white/50">
           Use the full path to the prebuilt llama-server executable on the Atlas
           host machine.
@@ -76,17 +91,32 @@ export default function LlamaCppOptions({ settings }) {
         <label className="text-white text-sm font-semibold">
           Existing GGUF model file
         </label>
-        <input
-          type="text"
-          name="LlamaCppModelPath"
-          value={config.modelPath}
-          onChange={(event) => setField("modelPath", event.target.value)}
-          disabled={!canEditPaths}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="D:/AI/Models/my-model-Q4_K_M.gguf"
-          className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
-        />
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            name="LlamaCppModelPath"
+            value={config.modelPath}
+            onChange={(event) => setField("modelPath", event.target.value)}
+            disabled={!canEditPaths}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="D:/AI/Models/my-model-Q4_K_M.gguf"
+            className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+          />
+          {window.atlasDesktop?.selectFile && (
+            <button
+              type="button"
+              disabled={!canEditPaths}
+              onClick={async () => {
+                const selected = await window.atlasDesktop.selectFile("gguf-model");
+                if (selected) setField("modelPath", selected);
+              }}
+              className="px-4 py-2 rounded-lg bg-theme-settings-input-bg text-theme-text-primary text-sm hover:bg-white/10 disabled:opacity-50"
+            >
+              Browse
+            </button>
+          )}
+        </div>
         <p className="text-xs text-white/50">
           This must point to a GGUF file already stored on the same machine
           running the Atlas server.
