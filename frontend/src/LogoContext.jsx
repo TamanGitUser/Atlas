@@ -25,7 +25,7 @@ export function LogoProvider({ children }) {
       }
     } catch (err) {
       setLogo(AtlasLogo);
-      setLoginLogo(DefaultLoginLogo);
+      setLoginLogo(AtlasLogo);
       setIsCustomLogo(false);
       console.error("Failed to fetch logo:", err);
     }
