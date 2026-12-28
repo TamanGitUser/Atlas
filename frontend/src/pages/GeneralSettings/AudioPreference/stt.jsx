@@ -202,39 +202,75 @@ export default function SpeechToTextProvider({ settings }) {
                 <label className="text-white text-sm font-semibold block mb-2">
                   Whisper.cpp executable
                 </label>
-                <input
-                  type="text"
-                  name="STTWhisperCppExecutable"
-                  value={whisperCppConfig?.executable || ""}
-                  placeholder="C:\\tools\\whisper.cpp\\build\\bin\\Release\\whisper-cli.exe"
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={!canEditWhisperCppPaths}
-                  onChange={(event) => {
-                    setWhisperCppConfig((current) => ({ ...current, executable: event.target.value }));
-                    setHasChanges(true);
-                  }}
-                  className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
-                />
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    name="STTWhisperCppExecutable"
+                    value={whisperCppConfig?.executable || ""}
+                    placeholder="C:/tools/whisper.cpp/whisper-cli.exe"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={!canEditWhisperCppPaths}
+                    onChange={(event) => {
+                      setWhisperCppConfig((current) => ({ ...current, executable: event.target.value }));
+                      setHasChanges(true);
+                    }}
+                    className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+                  />
+                  {window.atlasDesktop?.selectFile && (
+                    <button
+                      type="button"
+                      disabled={!canEditWhisperCppPaths}
+                      onClick={async () => {
+                        const selected = await window.atlasDesktop.selectFile("whisper-executable");
+                        if (selected) {
+                          setWhisperCppConfig((current) => ({ ...current, executable: selected }));
+                          setHasChanges(true);
+                        }
+                      }}
+                      className="px-4 py-2 rounded-lg bg-theme-settings-input-bg text-theme-text-primary text-sm hover:bg-white/10 disabled:opacity-50"
+                    >
+                      Browse
+                    </button>
+                  )}
+                </div>
               </div>
               <div>
                 <label className="text-white text-sm font-semibold block mb-2">
                   Whisper model file
                 </label>
-                <input
-                  type="text"
-                  name="STTWhisperCppModelPath"
-                  value={whisperCppConfig?.modelPath || ""}
-                  placeholder="C:\\models\\ggml-base.bin"
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={!canEditWhisperCppPaths}
-                  onChange={(event) => {
-                    setWhisperCppConfig((current) => ({ ...current, modelPath: event.target.value }));
-                    setHasChanges(true);
-                  }}
-                  className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
-                />
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    name="STTWhisperCppModelPath"
+                    value={whisperCppConfig?.modelPath || ""}
+                    placeholder="C:/models/ggml-base.bin"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={!canEditWhisperCppPaths}
+                    onChange={(event) => {
+                      setWhisperCppConfig((current) => ({ ...current, modelPath: event.target.value }));
+                      setHasChanges(true);
+                    }}
+                    className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+                  />
+                  {window.atlasDesktop?.selectFile && (
+                    <button
+                      type="button"
+                      disabled={!canEditWhisperCppPaths}
+                      onClick={async () => {
+                        const selected = await window.atlasDesktop.selectFile("whisper-model");
+                        if (selected) {
+                          setWhisperCppConfig((current) => ({ ...current, modelPath: selected }));
+                          setHasChanges(true);
+                        }
+                      }}
+                      className="px-4 py-2 rounded-lg bg-theme-settings-input-bg text-theme-text-primary text-sm hover:bg-white/10 disabled:opacity-50"
+                    >
+                      Browse
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
             {!canEditWhisperCppPaths && (
