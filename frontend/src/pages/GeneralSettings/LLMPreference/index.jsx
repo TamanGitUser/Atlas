@@ -260,7 +260,7 @@ export const AVAILABLE_LLM_PROVIDERS = [
   {
     name: "GGUF (llama.cpp)",
     value: "llama.cpp",
-    logo: KoboldCPPLogo,
+    logo: AtlasLogo,
     options: (settings) => <LlamaCppOptions settings={settings} />,
     description:
       "Run a GGUF model directly from its existing file path using llama.cpp.",
