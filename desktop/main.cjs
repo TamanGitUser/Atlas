@@ -85,25 +85,32 @@ async function ensureUserEnvironment() {
     await fsp.writeFile(envPath, `${envText}\n`, { encoding: "utf8", mode: 0o600 });
   }
 
+  const childEnv = {
+    ...process.env,
+    ...config,
+    NODE_ENV: "production",
+    ATLAS_ENV_PATH: envPath,
+    SERVER_HOST: "127.0.0.1",
+    COLLECTOR_HOST: "127.0.0.1",
+    SERVER_PORT: String(APP_PORT),
+    COLLECTOR_PORT: String(COLLECTOR_PORT),
+    STORAGE_DIR: storageDir,
+    DATABASE_URL: `file:${databaseFile.replace(/\\/g, "/")}`,
+    COLLECTOR_HOTDIR: collectorHotdir,
+    COLLECTOR_TMP_DIR: collectorTmp,
+    PUPPETEER_CACHE_DIR: resourcePath("services", "collector", "puppeteer-cache"),
+  };
+  // Desktop always uses a loopback-only HTTP listener and does not inherit
+  // a self-hosted HTTPS configuration from the parent shell.
+  delete childEnv.ENABLE_HTTPS;
+  delete childEnv.HTTPS_CERT_PATH;
+  delete childEnv.HTTPS_KEY_PATH;
+
   return {
     userData,
     envPath,
     logsDir,
-    env: {
-      ...process.env,
-      ...config,
-      NODE_ENV: "production",
-      ATLAS_ENV_PATH: envPath,
-      SERVER_HOST: "127.0.0.1",
-      COLLECTOR_HOST: "127.0.0.1",
-      SERVER_PORT: String(APP_PORT),
-      COLLECTOR_PORT: String(COLLECTOR_PORT),
-      STORAGE_DIR: storageDir,
-      DATABASE_URL: `file:${databaseFile.replace(/\\/g, "/")}`,
-      COLLECTOR_HOTDIR: collectorHotdir,
-      COLLECTOR_TMP_DIR: collectorTmp,
-      PUPPETEER_CACHE_DIR: resourcePath("services", "collector", "puppeteer-cache"),
-    },
+    env: childEnv,
   };
 }
 
