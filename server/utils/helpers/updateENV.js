@@ -1806,6 +1806,15 @@ function dumpENV() {
     "SCHEDULED_JOB_TIMEOUT_MS",
     "DOCUMENT_SYNC_STALE_AFTER_MS",
 
+    // Atlas local inference and microphone executables/model paths.
+    "LLAMA_CPP_EXECUTABLE",
+    "LLAMA_CPP_MODEL_PATH",
+    "LLAMA_CPP_CONTEXT_SIZE",
+    "LLAMA_CPP_GPU_LAYERS",
+    "LLAMA_CPP_THREADS",
+    "STT_WHISPER_CPP_EXECUTABLE",
+    "STT_WHISPER_CPP_MODEL_PATH",
+
     // Legacy provider overrides that are still read when set
     "CEREBRAS_MODEL_TOKEN_LIMIT",
     "DEEPSEEK_MAX_TOKENS",
