@@ -57,6 +57,7 @@ jobs:
         working-directory: collector
         env:
           PUPPETEER_DOWNLOAD_BASE_URL: https://storage.googleapis.com/chrome-for-testing-public
+          PUPPETEER_CACHE_DIR: ${{ github.workspace }}/collector/puppeteer-cache
         run: yarn install --production --network-timeout 100000
 
       - name: Bundle matching Node.js runtime
