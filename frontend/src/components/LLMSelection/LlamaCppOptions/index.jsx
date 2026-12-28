@@ -46,8 +46,8 @@ export default function LlamaCppOptions({ settings }) {
         <p className="text-xs leading-5 text-white/65">
           Atlas starts llama-server and passes it the exact model path you enter.
           The GGUF stays where it is; Atlas does not duplicate or import the
-          model file. The server binds to 127.0.0.1 and is started when the
-          first chat request needs it.
+          model file. The server binds to 127.0.0.1 and starts when the first
+          chat request needs it.
         </p>
       </div>
 
@@ -63,7 +63,7 @@ export default function LlamaCppOptions({ settings }) {
           disabled={!canEditPaths}
           autoComplete="off"
           spellCheck={false}
-          placeholder="C:\tools\llama.cpp\llama-server.exe"
+          placeholder="C:/tools/llama.cpp/llama-server.exe"
           className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
         />
         <p className="text-xs text-white/50">
@@ -84,7 +84,7 @@ export default function LlamaCppOptions({ settings }) {
           disabled={!canEditPaths}
           autoComplete="off"
           spellCheck={false}
-          placeholder="D:\AI\Models\my-model-Q4_K_M.gguf"
+          placeholder="D:/AI/Models/my-model-Q4_K_M.gguf"
           className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
         />
         <p className="text-xs text-white/50">
@@ -121,9 +121,9 @@ export default function LlamaCppOptions({ settings }) {
             step={256}
             value={config.contextSize}
             onChange={(event) => setField("contextSize", event.target.value)}
-            className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none block w-full p-2.5"
-          disabled={!canEditPaths}
-            />
+            disabled={!canEditPaths}
+            className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+          />
         </div>
 
         <div className="flex flex-col w-48 gap-y-2">
@@ -145,9 +145,9 @@ export default function LlamaCppOptions({ settings }) {
             step={1}
             value={config.gpuLayers}
             onChange={(event) => setField("gpuLayers", event.target.value)}
-            className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none block w-full p-2.5"
-          disabled={!canEditPaths}
-            />
+            disabled={!canEditPaths}
+            className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+          />
         </div>
 
         <div className="flex flex-col w-48 gap-y-2">
@@ -169,10 +169,10 @@ export default function LlamaCppOptions({ settings }) {
             step={1}
             value={config.threads}
             onChange={(event) => setField("threads", event.target.value)}
+            disabled={!canEditPaths}
             placeholder="Automatic"
-            className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none block w-full p-2.5"
-          disabled={!canEditPaths}
-            />
+            className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+          />
         </div>
       </div>
 
