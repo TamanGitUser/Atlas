@@ -63,6 +63,7 @@ const ADMIN_ONLY_ENV_KEYS = [
   "AuthToken",
   "JWTSecret",
   "DisableTelemetry",
+  "FfmpegExecutable",
   "STTWhisperCppExecutable",
   "STTWhisperCppModelPath",
   "LlamaCppExecutable",
