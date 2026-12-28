@@ -10,7 +10,7 @@ Atlas is being built on top of the open-source [AnythingLLM](https://github.com/
 
 ## Project status
 
-Atlas is under active development. The upstream application source has been imported, and the first branding foundation is being added on a separate development branch. There is no ready-to-install Atlas Windows build yet.
+Atlas is under active development. The source now includes Atlas branding, direct local GGUF loading through llama.cpp, a Whisper.cpp microphone provider, and an Electron desktop shell. The Windows installer workflow is configured but has not yet been validated; no ready-to-install release is available yet.
 
 ### Planned capabilities
 
