@@ -657,6 +657,30 @@ function systemEndpoints(app) {
     }
   );
 
+  app.get(
+    "/system/local-llama-config",
+    [validatedRequest],
+    async (request, response) => {
+      try {
+        // These paths point to executable code and files on the host machine.
+        // In multi-user mode only an administrator may read them.
+        if (multiUserMode(response) && response.locals?.user?.role !== "admin")
+          return response.sendStatus(403).end();
+
+        return response.status(200).json({
+          executable: process.env.LLAMA_CPP_EXECUTABLE || "",
+          modelPath: process.env.LLAMA_CPP_MODEL_PATH || "",
+          contextSize: process.env.LLAMA_CPP_CONTEXT_SIZE || "4096",
+          gpuLayers: process.env.LLAMA_CPP_GPU_LAYERS || "0",
+          threads: process.env.LLAMA_CPP_THREADS || "",
+        });
+      } catch (error) {
+        console.error("Failed to read local llama.cpp configuration:", error);
+        return response.sendStatus(500).end();
+      }
+    }
+  );
+
   app.post(
     "/system/update-password",
     [validatedRequest],
