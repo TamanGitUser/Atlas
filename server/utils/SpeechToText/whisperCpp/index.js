@@ -62,7 +62,6 @@ class WhisperCppSTT {
     try {
       await fs.writeFile(inputPath, wavBuffer);
       const args = [
-        "-ng",
         "-m",
         modelPath,
         "-f",
