@@ -38,7 +38,7 @@ async function convertAudioBufferToWav(audioBuffer, extension) {
       "-ac",
       "1",
       "-c:a",
-      "pcm_f32le",
+      "pcm_s16le",
       wavPath,
     ]);
     return await fs.readFile(wavPath);
