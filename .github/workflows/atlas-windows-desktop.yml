@@ -73,8 +73,10 @@ jobs:
           $nodeFolder = Get-ChildItem $extractDir -Directory | Select-Object -First 1
           Copy-Item (Join-Path $nodeFolder.FullName "node.exe") (Join-Path $runtimeDir "node.exe") -Force
           Copy-Item (Join-Path $nodeFolder.FullName "LICENSE") (Join-Path $runtimeDir "Node-LICENSE.txt") -Force
+          $nodeLicenseDir = Join-Path $runtimeDir "Node-LICENSES"
+          New-Item -ItemType Directory -Force $nodeLicenseDir | Out-Null
           if (Test-Path (Join-Path $nodeFolder.FullName "LICENSES")) {
-            Copy-Item (Join-Path $nodeFolder.FullName "LICENSES") (Join-Path $runtimeDir "Node-LICENSES") -Recurse -Force
+            Copy-Item (Join-Path $nodeFolder.FullName "LICENSES/*") $nodeLicenseDir -Recurse -Force
           }
           Remove-Item $extractDir -Recurse -Force
           Remove-Item $archive -Force
