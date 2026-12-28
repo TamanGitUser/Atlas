@@ -33,7 +33,7 @@ export default function OnboardingHome() {
       <div className="relative z-10 flex justify-center pt-[58px]">
         <img
           src={Wordmark}
-          alt="AnythingLLM"
+          alt="Atlas"
           className="h-[28px] w-auto light:hidden"
         />
         <img
