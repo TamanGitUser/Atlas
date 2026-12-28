@@ -26,7 +26,7 @@ const BUILT_IN_PALETTES = {
   atlas: {
     name: "Atlas",
     main: "#171923",
-    accent: "#8bdcff",
+    accent: "#8A7B96",
     shades: {
       "zinc-950": "12 14 20",
       "zinc-925": "17 20 28",
