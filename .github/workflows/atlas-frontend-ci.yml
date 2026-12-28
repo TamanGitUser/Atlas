@@ -40,3 +40,6 @@ jobs:
           node --check server/models/systemSettings.js
           node --check server/utils/helpers/updateENV.js
           node --check server/utils/permissions/settingsAccess.js
+          node --check server/utils/AiProviders/llamaCpp/runtime.js
+          node --check server/utils/AiProviders/llamaCpp/index.js
+          node --check server/utils/helpers/index.js
