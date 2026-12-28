@@ -29,3 +29,10 @@ jobs:
         env:
           VITE_API_BASE: /api
         run: npm run build
+      - name: Check server JavaScript syntax
+        run: |
+          node --check server/utils/SpeechToText/whisperCpp/index.js
+          node --check server/utils/SpeechToText/index.js
+          node --check server/models/systemSettings.js
+          node --check server/utils/helpers/updateENV.js
+          node --check server/utils/permissions/settingsAccess.js
