@@ -61,6 +61,15 @@
         ]
       },
       {
+        "from": "staging/server/node_modules",
+        "to": "services/server/node_modules",
+        "filter": [
+          "**/*",
+          "**/.prisma/**/*",
+          "!**/.cache/**"
+        ]
+      },
+      {
         "from": "staging/collector",
         "to": "services/collector",
         "filter": [
@@ -69,6 +78,14 @@
           "!**/.env.*",
           "!**/__tests__/**",
           "!**/node_modules/.cache/**"
+        ]
+      },
+      {
+        "from": "staging/collector/node_modules",
+        "to": "services/collector/node_modules",
+        "filter": [
+          "**/*",
+          "!**/.cache/**"
         ]
       }
     ],
