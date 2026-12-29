@@ -1,33 +1,27 @@
-# Atlas
+# Atlas development roadmap
 
-Atlas is a customized, self-hosted AI workspace based on AnythingLLM.
+Atlas is a customized, self-hosted AI workspace forked from the open-source AnythingLLM project. Its focus is a polished Windows desktop experience, local-first model execution, and reuse of model files already stored on the computer.
 
-## Project direction
+## Principles
 
-- Dark, low-glare interface with muted lavender UI accents.
-- Ice-blue Atlas mountain identity in the application shell and browser/PWA icon.
-- Local model workflows should reuse existing model files rather than duplicate multi-gigabyte GGUF files.
-- Whisper.cpp should be integrated through a supported local desktop bridge/service, not by asking browser JavaScript to launch native executables.
+- Keep model binaries and GGUF files outside the application installation.
+- Prefer local execution and explicit user-controlled paths.
+- Preserve upstream MIT licensing and attribution.
+- Keep the interface Atlas-branded, dark-first, and low-glare.
 
-## Current implementation status
+## Current implementation
 
-- [x] Imported the upstream AnythingLLM source into this repository.
-- [x] Added the Atlas palette as the default built-in palette.
-- [x] Added the initial Atlas mountain wordmark and app icon.
-- [x] Updated the web app title and PWA identity.
-- [ ] Replace all remaining upstream brand assets and references, including login illustrations and documentation.
-- [x] Add an Electron Windows desktop shell and a GitHub Actions NSIS installer workflow.
-- [x] Add a local llama.cpp provider that launches llama-server against an existing GGUF path without copying model weights.
-- [x] Add configurable Whisper.cpp executable/model paths and local microphone transcription through the Atlas server.
-- [x] Add a configurable FFmpeg executable path for server-side microphone audio conversion.
-- [ ] Complete CI validation, smoke-test the Windows installer, and publish a tested installer artifact.
+- [x] Import the upstream application source and retain its original MIT license and attribution.
+- [x] Apply Atlas branding, including the ice-blue mountain logo and dark-first palette.
+- [x] Add direct llama.cpp GGUF loading using an existing model path.
+- [x] Add Whisper.cpp microphone transcription using the user's existing executable and model file.
+- [x] Convert browser recordings to 16 kHz mono WAV with the configured FFmpeg executable or PATH fallback.
+- [x] Add an Electron Windows desktop shell with per-user data storage and restricted native file dialogs.
+- [x] Add GitHub Actions frontend validation and Windows NSIS installer workflows.
+- [x] Validate the packaged SQLite dependency and migration smoke test in the Windows installer workflow.
 
-## Architecture notes
+## Runtime notes
 
-The imported repository contains the AnythingLLM web frontend, server, and collector. The microphone Whisper.cpp provider now runs the configured executable on the machine hosting the Atlas server, using an existing model path directly, converting browser recordings with the configured FFmpeg executable (or PATH fallback), and deleting temporary audio after transcription. The Electron shell exposes restricted native file dialogs for llama-server, GGUF, whisper-cli, and Whisper model files. The Windows NSIS package is built in GitHub Actions; a successful installer run and runtime smoke test are still required before it is considered ready.
+The Whisper.cpp provider runs the configured executable on the machine hosting the Atlas server, uses the selected model path directly, and removes temporary audio after transcription. It captures the transcript from whisper-cli stdout, automatically detects the spoken language, and uses CPU inference for compatibility with the supported desktop configuration.
 
-GGUF files are model weights and are not included in this repository. The llama.cpp provider starts the configured llama-server bound to 127.0.0.1 and passes the original GGUF path directly to it; it does not copy or redistribute model weights.
-
-## Licensing
-
-The upstream application source retains its upstream license and notices. Atlas-specific assets and code are additions. Third-party dependencies and model weights retain their own licenses and terms; verify each before redistribution. No model weights are bundled here.
+The Electron shell exposes restricted native file dialogs for llama-server, GGUF, whisper-cli, Whisper model, and FFmpeg files. The Windows NSIS installer is built in GitHub Actions; the latest build and packaged SQLite migration smoke test passed.

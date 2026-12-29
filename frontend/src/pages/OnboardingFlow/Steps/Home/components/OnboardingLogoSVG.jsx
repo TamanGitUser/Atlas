@@ -1,11 +1,19 @@
 import AtlasLogo from "@/media/logo/atlas-mountain.svg";
+import AtlasLogoLight from "@/media/logo/atlas-mountain-light.svg";
 
 export function OnboardingLogoSVG() {
   return (
-    <img
-      src={AtlasLogo}
-      alt="Atlas mountain mark"
-      className="w-full max-w-[380px] h-auto opacity-50 light:opacity-30"
-    />
+    <>
+      <img
+        src={AtlasLogo}
+        alt="Atlas"
+        className="h-auto w-full light:hidden"
+      />
+      <img
+        src={AtlasLogoLight}
+        alt="Atlas"
+        className="hidden h-auto w-full light:block"
+      />
+    </>
   );
 }
