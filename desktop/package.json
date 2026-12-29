@@ -49,7 +49,7 @@
         "to": "licenses/Node.js-LICENSES"
       },
       {
-        "from": "../server",
+        "from": "staging/server",
         "to": "services/server",
         "filter": [
           "**/*",
@@ -61,7 +61,7 @@
         ]
       },
       {
-        "from": "../collector",
+        "from": "staging/collector",
         "to": "services/collector",
         "filter": [
           "**/*",
@@ -77,7 +77,9 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "artifactName": "Atlas-Setup-${version}-${arch}.${ext}"
