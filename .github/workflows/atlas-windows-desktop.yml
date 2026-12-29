@@ -71,12 +71,20 @@ jobs:
           $collectorStage = Join-Path $PWD "desktop/staging/collector"
           New-Item -ItemType Directory -Force $serverStage, $collectorStage | Out-Null
           robocopy server $serverStage /E /R:2 /W:2 /XD .git __tests__ /XF .env .env.*
-          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          $serverCopyCode = $LASTEXITCODE
+          if ($serverCopyCode -ge 8) { throw "Server staging failed: robocopy exit code $serverCopyCode." }
+
           robocopy collector $collectorStage /E /R:2 /W:2 /XD .git __tests__ /XF .env .env.*
-          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          $collectorCopyCode = $LASTEXITCODE
+          if ($collectorCopyCode -ge 8) { throw "Collector staging failed: robocopy exit code $collectorCopyCode." }
+
           if (-not (Test-Path (Join-Path $serverStage "node_modules/better-sqlite3"))) {
             throw "better-sqlite3 was not staged with the server production dependencies."
           }
+
+          # Robocopy uses exit codes 1-7 for successful copies with differences.
+          # Explicitly return success so PowerShell does not propagate those codes to Actions.
+          exit 0
 
       - name: Generate Atlas Windows icon
         run: node desktop/scripts/create-icon.cjs
