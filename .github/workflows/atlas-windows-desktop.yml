@@ -53,6 +53,10 @@ jobs:
           yarn install --production --network-timeout 100000
           yarn prisma generate
 
+      - name: Verify SQLite migration dependency
+        working-directory: server
+        run: node -e "require('better-sqlite3'); console.log('better-sqlite3 is available to database migrations.')"
+
       - name: Install collector dependencies
         working-directory: collector
         env:
