@@ -66,6 +66,7 @@ const ADMIN_ONLY_ENV_KEYS = [
   "FfmpegExecutable",
   "STTWhisperCppExecutable",
   "STTWhisperCppModelPath",
+  "STTWhisperCppLanguage",
   "LlamaCppExecutable",
   "LlamaCppModelPath",
   "LlamaCppContextSize",

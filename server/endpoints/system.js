@@ -647,6 +647,7 @@ function systemEndpoints(app) {
         return response.status(200).json({
           executable: process.env.STT_WHISPER_CPP_EXECUTABLE || "",
           modelPath: process.env.STT_WHISPER_CPP_MODEL_PATH || "",
+          language: process.env.STT_WHISPER_CPP_LANGUAGE || "auto",
           ffmpegPath: process.env.FFMPEG_PATH || "",
         });
       } catch (error) {

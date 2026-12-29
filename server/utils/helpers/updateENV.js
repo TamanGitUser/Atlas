@@ -891,6 +891,15 @@ const KEY_MAPPING = {
     envKey: "STT_WHISPER_CPP_MODEL_PATH",
     checks: [isNotEmpty],
   },
+  STTWhisperCppLanguage: {
+    envKey: "STT_WHISPER_CPP_LANGUAGE",
+    checks: [
+      (input) =>
+        /^(auto|[a-z]{2})$/i.test(String(input))
+          ? null
+          : "Choose Auto-detect or a valid two-letter Whisper language code.",
+    ],
+  },
 
   // DeepSeek Options
   DeepSeekApiKey: {
@@ -1820,6 +1829,7 @@ function dumpENV() {
     "LLAMA_CPP_THREADS",
     "STT_WHISPER_CPP_EXECUTABLE",
     "STT_WHISPER_CPP_MODEL_PATH",
+    "STT_WHISPER_CPP_LANGUAGE",
 
     // Legacy provider overrides that are still read when set
     "CEREBRAS_MODEL_TOKEN_LIMIT",

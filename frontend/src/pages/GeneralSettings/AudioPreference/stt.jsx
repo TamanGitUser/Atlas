@@ -274,6 +274,52 @@ export default function SpeechToTextProvider({ settings }) {
               </div>
               <div>
                 <label className="text-white text-sm font-semibold block mb-2">
+                  Spoken language
+                </label>
+                <select
+                  name="STTWhisperCppLanguage"
+                  value={whisperCppConfig?.language || "auto"}
+                  disabled={!canEditWhisperCppPaths}
+                  onChange={(event) => {
+                    setWhisperCppConfig((current) => ({ ...current, language: event.target.value }));
+                    setHasChanges(true);
+                  }}
+                  className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none block w-full max-w-2xl p-2.5 disabled:opacity-50"
+                >
+                  <option value="auto">Auto-detect</option>
+                  <option value="en">English</option>
+                  <option value="de">German</option>
+                  <option value="fa">Persian (Farsi)</option>
+                  <option value="ar">Arabic</option>
+                  <option value="fr">French</option>
+                  <option value="es">Spanish</option>
+                  <option value="it">Italian</option>
+                  <option value="pt">Portuguese</option>
+                  <option value="ru">Russian</option>
+                  <option value="zh">Chinese</option>
+                  <option value="ja">Japanese</option>
+                  <option value="ko">Korean</option>
+                  <option value="tr">Turkish</option>
+                  <option value="hi">Hindi</option>
+                  <option value="ur">Urdu</option>
+                  <option value="nl">Dutch</option>
+                  <option value="pl">Polish</option>
+                  <option value="uk">Ukrainian</option>
+                  <option value="sv">Swedish</option>
+                  <option value="da">Danish</option>
+                  <option value="fi">Finnish</option>
+                  <option value="el">Greek</option>
+                  <option value="he">Hebrew</option>
+                  <option value="id">Indonesian</option>
+                  <option value="th">Thai</option>
+                  <option value="vi">Vietnamese</option>
+                </select>
+                <p className="text-xs leading-[18px] text-white/50 mt-2 max-w-2xl">
+                  Select the language you will speak. Explicit selection avoids short-clip language-detection mistakes. Use a multilingual model such as ggml-base.bin for languages other than English.
+                </p>
+              </div>
+              <div>
+                <label className="text-white text-sm font-semibold block mb-2">
                   FFmpeg executable (optional)
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">

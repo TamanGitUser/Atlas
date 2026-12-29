@@ -12,11 +12,14 @@ class WhisperCppSTT {
   constructor() {
     this.executable = process.env.STT_WHISPER_CPP_EXECUTABLE;
     this.modelPath = process.env.STT_WHISPER_CPP_MODEL_PATH;
+    this.language = String(process.env.STT_WHISPER_CPP_LANGUAGE || "auto").toLowerCase();
 
     if (!this.executable)
       throw new Error("Set the full path to whisper-cli in Atlas microphone settings.");
     if (!this.modelPath)
       throw new Error("Select an existing Whisper.cpp model file in Atlas microphone settings.");
+    if (!/^(auto|[a-z]{2})$/.test(this.language))
+      throw new Error("Whisper language must be auto or a two-letter language code.");
   }
 
   /**
@@ -80,7 +83,7 @@ class WhisperCppSTT {
         "-np",
         "-ng",
         "-l",
-        "auto",
+        this.language,
         "-otxt",
         "-of",
         outputBase,
@@ -117,7 +120,7 @@ class WhisperCppSTT {
             ? "The recording reaching Atlas is almost silent. Check the input device selected by Windows/Vivaldi and the microphone level."
             : "The recording contains audio, but this Whisper model did not decode words. Confirm the selected model is multilingual for the language being spoken.";
         throw new Error(
-          `Whisper.cpp returned no words. Atlas received ${duration.toFixed(1)} seconds of audio (${level}). ${details}`
+          `Whisper.cpp returned no words. Atlas received ${duration.toFixed(1)} seconds of audio (${level}); language setting: ${this.language}. ${details}${runResult.stderr ? ` Whisper.cpp details: ${runResult.stderr.slice(0, 1200)}` : ""}`
         );
       }
 
