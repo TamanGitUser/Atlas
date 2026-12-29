@@ -64,6 +64,20 @@ jobs:
           PUPPETEER_CACHE_DIR: ${{ github.workspace }}/collector/puppeteer-cache
         run: yarn install --production --network-timeout 100000
 
+      - name: Stage production services for packaging
+        shell: pwsh
+        run: |
+          $serverStage = Join-Path $PWD "desktop/staging/server"
+          $collectorStage = Join-Path $PWD "desktop/staging/collector"
+          New-Item -ItemType Directory -Force $serverStage, $collectorStage | Out-Null
+          robocopy server $serverStage /E /R:2 /W:2 /XD .git __tests__ /XF .env .env.*
+          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          robocopy collector $collectorStage /E /R:2 /W:2 /XD .git __tests__ /XF .env .env.*
+          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          if (-not (Test-Path (Join-Path $serverStage "node_modules/better-sqlite3"))) {
+            throw "better-sqlite3 was not staged with the server production dependencies."
+          }
+
       - name: Generate Atlas Windows icon
         run: node desktop/scripts/create-icon.cjs
 
@@ -101,6 +115,23 @@ jobs:
       - name: Build NSIS installer
         working-directory: desktop
         run: npm run dist:win
+
+      - name: Smoke-test packaged SQLite migrations
+        shell: pwsh
+        run: |
+          $server = Join-Path $PWD "desktop/release/win-unpacked/resources/services/server"
+          $node = Join-Path $PWD "desktop/runtime/node.exe"
+          $testDb = Join-Path $env:RUNNER_TEMP "atlas-migration-smoke-test.db"
+          if (Test-Path $testDb) { Remove-Item $testDb -Force }
+          Push-Location $server
+          try {
+            & $node "prisma/migrate.js" $testDb "prisma/migrations"
+            if ($LASTEXITCODE -ne 0) { throw "Packaged database migrations failed with exit code $LASTEXITCODE." }
+          }
+          finally {
+            Pop-Location
+            if (Test-Path $testDb) { Remove-Item $testDb -Force }
+          }
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
