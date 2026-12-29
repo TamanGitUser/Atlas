@@ -7,10 +7,9 @@ const FFMPEG_TIMEOUT_MS = 3 * 60 * 1000;
 const MAX_FFMPEG_ERROR_OUTPUT = 12_000;
 
 /**
- * Convert an audio buffer to a 16kHz mono WAV buffer for local Whisper.
+ * Convert a browser recording to speech-friendly 16 kHz mono PCM WAV.
+ * Dynamic normalization compensates for quiet browser microphone recordings.
  * Uses FFMPEG_PATH when configured, otherwise resolves ffmpeg from PATH.
- * This intentionally runs in the server process so desktop settings take
- * effect immediately without restarting the document collector.
  *
  * @param {Buffer} audioBuffer - Source audio buffer.
  * @param {string} extension - Source file extension including the leading dot.
@@ -33,6 +32,8 @@ async function convertAudioBufferToWav(audioBuffer, extension) {
       "-y",
       "-i",
       sourcePath,
+      "-af",
+      "highpass=f=80,lowpass=f=8000,dynaudnorm=f=150:g=15",
       "-ar",
       "16000",
       "-ac",

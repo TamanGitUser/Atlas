@@ -22,8 +22,9 @@ class WhisperCppSTT {
   /**
    * Transcribes a browser recording with the user's existing whisper.cpp
    * executable and model. The model is referenced in place and is never copied.
-   * The recognized text is captured from whisper-cli stdout, avoiding
-   * version-dependent output-file naming and temporary transcript files.
+   *
+   * Atlas normalizes the recording, captures CLI output, and also reads the
+   * optional .txt output file so different whisper.cpp builds are supported.
    * @param {Buffer} audioBuffer
    * @param {string} filename
    * @returns {Promise<string>}
@@ -55,18 +56,22 @@ class WhisperCppSTT {
     if (!supportedExtensions.has(extension))
       throw new Error("Unsupported audio format for local Whisper.cpp transcription.");
 
-    // Normalize browser audio to the 16 kHz mono WAV format Whisper expects.
     const wavBuffer = await convertAudioBufferToWav(audioBuffer, extension);
-    if (!wavBuffer?.length)
-      throw new Error("FFmpeg produced an empty WAV recording. Check the microphone input.");
+    const audioMetrics = getPcm16WaveMetrics(wavBuffer);
+    if (!audioMetrics || audioMetrics.sampleCount === 0)
+      throw new Error("FFmpeg did not produce a valid PCM WAV recording.");
 
+    // A genuine low-level recording should not be misreported as a bad
+    // microphone: keep its measured level in the diagnostic message.
     const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "atlas-whisper-"));
     const inputPath = path.join(workDir, "recording.wav");
+    const outputBase = path.join(workDir, "transcript");
+    const transcriptPath = `${outputBase}.txt`;
 
     try {
       await fs.writeFile(inputPath, wavBuffer);
 
-      const args = [
+      const commonArgs = [
         "-m",
         modelPath,
         "-f",
@@ -76,13 +81,45 @@ class WhisperCppSTT {
         "-ng",
         "-l",
         "auto",
+        "-otxt",
+        "-of",
+        outputBase,
       ];
 
-      const transcript = await runWhisper(executable, args);
-      if (!transcript)
+      // First pass: more tolerant of soft speech than whisper.cpp's default.
+      let runResult = await runWhisper(executable, [
+        ...commonArgs,
+        "-nth",
+        "0.8",
+      ]);
+      let transcript = await readTranscript(transcriptPath, runResult.stdout);
+
+      // Retry only when the converted recording contains a real signal.
+      // A higher no-speech threshold helps retain quiet words at the start
+      // or end of a phrase without making silence produce random text.
+      if (!transcript && audioMetrics.rms >= 0.0005) {
+        await fs.rm(transcriptPath, { force: true }).catch(() => {});
+        runResult = await runWhisper(executable, [
+          ...commonArgs,
+          "-nth",
+          "0.95",
+          "-tp",
+          "0.2",
+        ]);
+        transcript = await readTranscript(transcriptPath, runResult.stdout);
+      }
+
+      if (!transcript) {
+        const duration = audioMetrics.sampleCount / audioMetrics.sampleRate;
+        const level = `RMS ${audioMetrics.rms.toFixed(5)}, peak ${audioMetrics.peak.toFixed(5)}`;
+        const details =
+          audioMetrics.peak < 0.002
+            ? "The recording reaching Atlas is almost silent. Check the input device selected by Windows/Vivaldi and the microphone level."
+            : "The recording contains audio, but this Whisper model did not decode words. Confirm the selected model is multilingual for the language being spoken.";
         throw new Error(
-          "Whisper.cpp did not recognize any speech in the recording. Check that the microphone captured audible speech and that the selected model supports the spoken language."
+          `Whisper.cpp returned no words. Atlas received ${duration.toFixed(1)} seconds of audio (${level}). ${details}`
         );
+      }
 
       return transcript;
     } finally {
@@ -92,12 +129,79 @@ class WhisperCppSTT {
 }
 
 /**
- * Runs whisper-cli without a shell and captures its result-only stdout.
- * This works with current whisper.cpp builds without relying on -otxt/-of
- * creating a transcript file at a path that may differ between versions.
+ * Read PCM16 metrics from the WAV data chunk.
+ * @param {Buffer} wavBuffer
+ * @returns {{sampleCount:number,sampleRate:number,peak:number,rms:number}|null}
+ */
+function getPcm16WaveMetrics(wavBuffer) {
+  if (
+    !Buffer.isBuffer(wavBuffer) ||
+    wavBuffer.length < 44 ||
+    wavBuffer.toString("ascii", 0, 4) !== "RIFF" ||
+    wavBuffer.toString("ascii", 8, 12) !== "WAVE"
+  ) {
+    return null;
+  }
+
+  let sampleRate = 16000;
+  let bitsPerSample = 16;
+  let dataStart = -1;
+  let dataSize = 0;
+
+  for (let offset = 12; offset + 8 <= wavBuffer.length; ) {
+    const chunkId = wavBuffer.toString("ascii", offset, offset + 4);
+    const chunkSize = wavBuffer.readUInt32LE(offset + 4);
+    const chunkStart = offset + 8;
+
+    if (chunkId === "fmt " && chunkSize >= 16 && chunkStart + 16 <= wavBuffer.length) {
+      const format = wavBuffer.readUInt16LE(chunkStart);
+      bitsPerSample = wavBuffer.readUInt16LE(chunkStart + 14);
+      sampleRate = wavBuffer.readUInt32LE(chunkStart + 4);
+      if (format !== 1 || bitsPerSample !== 16) return null;
+    }
+
+    if (chunkId === "data") {
+      dataStart = chunkStart;
+      dataSize = Math.min(chunkSize, wavBuffer.length - chunkStart);
+      break;
+    }
+
+    offset = chunkStart + chunkSize + (chunkSize % 2);
+  }
+
+  if (dataStart < 0 || !sampleRate || bitsPerSample !== 16) return null;
+
+  const sampleCount = Math.floor(dataSize / 2);
+  if (!sampleCount) return null;
+
+  let sumSquares = 0;
+  let peak = 0;
+  for (let offset = dataStart; offset + 1 < dataStart + dataSize; offset += 2) {
+    const sample = wavBuffer.readInt16LE(offset) / 32768;
+    const magnitude = Math.abs(sample);
+    peak = Math.max(peak, magnitude);
+    sumSquares += sample * sample;
+  }
+
+  return {
+    sampleCount,
+    sampleRate,
+    peak,
+    rms: Math.sqrt(sumSquares / sampleCount),
+  };
+}
+
+async function readTranscript(transcriptPath, stdout) {
+  const fileTranscript = await fs.readFile(transcriptPath, "utf8").catch(() => "");
+  const transcript = fileTranscript.trim() || String(stdout || "").trim();
+  return transcript.replace(/^\uFEFF/, "").trim();
+}
+
+/**
+ * Runs whisper-cli without a shell and captures result text and diagnostics.
  * @param {string} executable
  * @param {string[]} args
- * @returns {Promise<string>}
+ * @returns {Promise<{stdout:string,stderr:string}>}
  */
 function runWhisper(executable, args) {
   return new Promise((resolve, reject) => {
@@ -122,7 +226,7 @@ function runWhisper(executable, args) {
       settled = true;
       clearTimeout(timer);
       if (error) reject(error);
-      else resolve(stdout.trim());
+      else resolve({ stdout: stdout.trim(), stderr: stderr.trim() });
     }
 
     child.stdout.on("data", (chunk) => {
@@ -148,11 +252,11 @@ function runWhisper(executable, args) {
         code === null ? `signal ${signal || "unknown"}` : `code ${code}`;
       finish(
         new Error(
-          `Whisper.cpp exited with ${exitReason}.${stderr ? ` ${stderr.trim()}` : ""}`
+          `Whisper.cpp exited with ${exitReason}.${stderr ? ` ${stderr}` : ""}`
         )
       );
     });
   });
 }
 
-module.exports = { WhisperCppSTT };
+module.exports = { WhisperCppSTT, getPcm16WaveMetrics };
