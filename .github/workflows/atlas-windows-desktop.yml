@@ -130,9 +130,16 @@ jobs:
           $server = Join-Path $PWD "desktop/release/win-unpacked/resources/services/server"
           $node = Join-Path $PWD "desktop/runtime/node.exe"
           $testDb = Join-Path $env:RUNNER_TEMP "atlas-migration-smoke-test.db"
+          $sqliteModule = Join-Path $server "node_modules/better-sqlite3"
+          if (-not (Test-Path (Join-Path $sqliteModule "package.json"))) {
+            throw "Packaged server is missing node_modules/better-sqlite3. Expected: $sqliteModule"
+          }
           if (Test-Path $testDb) { Remove-Item $testDb -Force }
           Push-Location $server
           try {
+            & $node -e "require('better-sqlite3'); console.log('Packaged better-sqlite3 native module loaded successfully.')"
+            if ($LASTEXITCODE -ne 0) { throw "Packaged better-sqlite3 could not be loaded." }
+
             & $node "prisma/migrate.js" $testDb "prisma/migrations"
             if ($LASTEXITCODE -ne 0) { throw "Packaged database migrations failed with exit code $LASTEXITCODE." }
           }
