@@ -188,7 +188,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
             session.final = true;
             sendCommand({ writeMode: "speech-end" });
             if (session.userSpoke && session.hasTranscript && session.autoSubmitOnEnd)
-              sendCommand({ text: "", autoSubmit: true, writeMode: "append" });
+              setTimeout(() => sendCommand({ text: "", autoSubmit: true, writeMode: "append" }), 0);
             releaseAudio(session);
             sessionRef.current = null;
             setListening(false);
