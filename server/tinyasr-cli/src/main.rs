@@ -61,6 +61,121 @@ fn json_escape(value: &str) -> String {
     out
 }
 
+
+fn words_to_text(words: &[Word]) -> String {
+    let mut text = String::new();
+    for word in words {
+        if !text.is_empty() && !word.join { text.push(' '); }
+        text.push_str(&word.text);
+    }
+    text
+}
+
+fn emit_transcript(committed: &str, partial: &str, final_event: bool) {
+    let mut text = committed.to_string();
+    if !partial.is_empty() {
+        if !text.is_empty() { text.push(' '); }
+        text.push_str(partial);
+    }
+    println!("{{\"type\":\"transcript\",\"text\":\"{}\",\"final\":{}}}", json_escape(text.trim()), final_event);
+    let _ = io::stdout().flush();
+}
+
+fn handle_stream_events(events: Vec<Event>, committed: &mut String, partial: &mut String) {
+    for event in events {
+        match event {
+            Event::Commit(words) => {
+                let text = words_to_text(&words);
+                if !text.is_empty() {
+                    if !committed.is_empty() { committed.push(' '); }
+                    committed.push_str(&text);
+                }
+                partial.clear();
+                emit_transcript(committed, partial, false);
+            }
+            Event::Replace(words) => {
+                *committed = words_to_text(&words);
+                partial.clear();
+                emit_transcript(committed, partial, false);
+            }
+            Event::Partial { open, tail } => {
+                let mut text = words_to_text(&open);
+                let tail_text = words_to_text(&tail);
+                if !text.is_empty() && !tail_text.is_empty() { text.push(' '); }
+                text.push_str(&tail_text);
+                *partial = text;
+                emit_transcript(committed, partial, false);
+            }
+            Event::Eou { .. } => {}
+        }
+    }
+}
+
+fn bytes_to_samples(bytes: &[u8]) -> Vec<f32> {
+    bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect()
+}
+
+fn stream_main(args: &[String]) {
+    let model_path = arg(args, "--model");
+    let vad_path = arg(args, "--vad");
+    let language = arg(args, "--language");
+    let lid_path = args.iter().position(|v| v == "--lid").and_then(|i| args.get(i + 1)).cloned();
+    let vad_bytes = fs::read(&vad_path).unwrap_or_else(|e| fail(format!("Cannot read Silero VAD model: {e}")));
+    let mut models = Models::load_file(&model_path, &vad_path).unwrap_or_else(|e| fail(format!("TinyASR model load failed: {e}")));
+    models.set_threads(std::thread::available_parallelism().map(|n| n.get().min(4)).unwrap_or(2));
+    let mut input = io::stdin();
+    let mut initial_bytes = Vec::new();
+
+    if language.eq_ignore_ascii_case("auto") {
+        let mut buf = [0u8; 8192];
+        while initial_bytes.len() < 64000 {
+            let want = (64000 - initial_bytes.len()).min(buf.len());
+            let n = input.read(&mut buf[..want]).unwrap_or_else(|e| fail(format!("Could not read live audio: {e}")));
+            if n == 0 { break; }
+            initial_bytes.extend_from_slice(&buf[..n]);
+        }
+    }
+
+    let selected_language = if language.eq_ignore_ascii_case("auto") {
+        let lid_file = lid_path.unwrap_or_else(|| fail("Automatic language detection requires the TinyLID model file."));
+        let mut detector = lid::Model::from_bytes(&fs::read(lid_file).unwrap_or_else(|e| fail(format!("Cannot read TinyLID model: {e}"))))
+            .unwrap_or_else(|e| fail(format!("TinyLID model load failed: {e}")));
+        detector.set_vad(&vad_bytes).unwrap_or_else(|e| fail(format!("TinyLID VAD setup failed: {e}")));
+        let first_audio = bytes_to_samples(&initial_bytes);
+        detector.detect(&first_audio, &models.langs()).map(|(lang, _)| lang)
+            .unwrap_or_else(|| fail("TinyLID could not detect a supported language. Select Persian, Sorani, or Kurmanji manually and retry."))
+    } else {
+        language.clone()
+    };
+
+    let mut session = Session::new(&models, &selected_language, Options::default())
+        .unwrap_or_else(|e| fail(format!("TinyASR does not support language {selected_language}: {e}")));
+    let mut committed = String::new();
+    let mut partial = String::new();
+
+    if !initial_bytes.is_empty() {
+        handle_stream_events(session.push(&bytes_to_samples(&initial_bytes)), &mut committed, &mut partial);
+    }
+
+    let mut buf = [0u8; 8192];
+    let mut carry: Option<u8> = None;
+    loop {
+        let n = input.read(&mut buf).unwrap_or_else(|e| fail(format!("Could not read live audio: {e}")));
+        if n == 0 { break; }
+        let mut bytes = Vec::with_capacity(n + 1);
+        if let Some(byte) = carry.take() { bytes.push(byte); }
+        bytes.extend_from_slice(&buf[..n]);
+        if bytes.len() % 2 == 1 { carry = bytes.pop(); }
+        let samples = bytes_to_samples(&bytes);
+        if !samples.is_empty() {
+            handle_stream_events(session.push(&samples), &mut committed, &mut partial);
+        }
+    }
+
+    handle_stream_events(session.finish(), &mut committed, &mut partial);
+    emit_transcript(&committed, &partial, true);
+}
+
 fn main() {
     let stream_args: Vec<String> = env::args().collect();
     if stream_args.iter().any(|v| v == "--stream") { stream_main(&stream_args); return; }
