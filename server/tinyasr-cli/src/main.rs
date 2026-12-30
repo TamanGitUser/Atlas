@@ -73,10 +73,7 @@ fn words_to_text(words: &[Word]) -> String {
 
 fn emit_transcript(committed: &str, partial: &str, final_event: bool) {
     let mut text = committed.to_string();
-    if !partial.is_empty() {
-        if !text.is_empty() { text.push(' '); }
-        text.push_str(partial);
-    }
+    text.push_str(partial);
     println!("{{\"type\":\"transcript\",\"text\":\"{}\",\"final\":{}}}", json_escape(text.trim()), final_event);
     let _ = io::stdout().flush();
 }
@@ -87,7 +84,9 @@ fn handle_stream_events(events: Vec<Event>, committed: &mut String, partial: &mu
             Event::Commit(words) => {
                 let text = words_to_text(&words);
                 if !text.is_empty() {
-                    if !committed.is_empty() { committed.push(' '); }
+                    if !committed.is_empty() && !words.first().map(|word| word.join).unwrap_or(false) {
+                        committed.push(' ');
+                    }
                     committed.push_str(&text);
                 }
                 partial.clear();
@@ -101,8 +100,12 @@ fn handle_stream_events(events: Vec<Event>, committed: &mut String, partial: &mu
             Event::Partial { open, tail } => {
                 let mut text = words_to_text(&open);
                 let tail_text = words_to_text(&tail);
-                if !text.is_empty() && !tail_text.is_empty() { text.push(' '); }
+                if !text.is_empty() && !tail_text.is_empty() && !tail.first().map(|word| word.join).unwrap_or(false) {
+                    text.push(' ');
+                }
                 text.push_str(&tail_text);
+                let first_joins = open.first().or_else(|| tail.first()).map(|word| word.join).unwrap_or(false);
+                if !committed.is_empty() && !first_joins { text.insert(0, ' '); }
                 *partial = text;
                 emit_transcript(committed, partial, false);
             }
