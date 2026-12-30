@@ -1,0 +1,78 @@
+const fs = require("fs/promises");
+const os = require("os");
+const path = require("path");
+const crypto = require("crypto");
+const zlib = require("zlib");
+const { spawn } = require("child_process");
+const { convertAudioBufferToWav } = require("../helpers");
+
+class TinyAsrSTT {
+  constructor() {
+    this.modelPath = process.env.STT_TINYASR_MODEL_PATH;
+    this.vadPath = process.env.STT_TINYASR_VAD_PATH;
+    this.lidPath = process.env.STT_TINYASR_LID_PATH;
+    this.language = String(process.env.STT_TINYASR_LANGUAGE || "auto");
+    this.executable = process.env.STT_TINYASR_EXECUTABLE ||
+      path.resolve(__dirname, "../../../bin/atlas-tinyasr.exe");
+    if (!this.modelPath || !this.vadPath)
+      throw new Error("Configure the TinyASR language model and Silero VAD files in Atlas microphone settings.");
+    if (this.language.toLowerCase() === "auto" && !this.lidPath)
+      throw new Error("Automatic language detection requires the TinyLID model. Select a language manually or configure tinylid.bin.gz.");
+  }
+
+  async transcribe(audioBuffer, filename = "audio.webm") {
+    const executable = path.resolve(this.executable);
+    const stat = await fs.stat(executable).catch(() => null);
+    if (!stat?.isFile()) throw new Error("Atlas TinyASR runtime is missing. Reinstall Atlas or configure STT_TINYASR_EXECUTABLE.");
+    const model = await unpackModel(this.modelPath, "asr");
+    const vad = await unpackModel(this.vadPath, "vad");
+    const lid = this.lidPath ? await unpackModel(this.lidPath, "lid") : null;
+    const extension = path.extname(filename).toLowerCase() || ".webm";
+    const wav = await convertAudioBufferToWav(audioBuffer, extension);
+    const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "atlas-tinyasr-"));
+    const audioPath = path.join(workDir, "recording.wav");
+    try {
+      await fs.writeFile(audioPath, wav);
+      const args = ["--audio", audioPath, "--model", model, "--vad", vad, "--language", this.language];
+      if (lid) args.push("--lid", lid);
+      const result = await run(executable, args);
+      const parsed = JSON.parse(result);
+      if (!parsed.text?.trim()) throw new Error("TinyASR did not recognize any words. Check the selected dialect and model.");
+      return parsed.text.trim();
+    } finally {
+      await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+}
+
+async function unpackModel(source, kind) {
+  const absolute = path.resolve(source);
+  const stat = await fs.stat(absolute).catch(() => null);
+  if (!stat?.isFile()) throw new Error(`TinyASR ${kind} file was not found: ${absolute}`);
+  const hash = crypto.createHash("sha256").update(absolute).update(String(stat.size)).update(String(stat.mtimeMs)).digest("hex").slice(0, 16);
+  const target = path.join(os.tmpdir(), "atlas-tinyasr-cache", `${kind}-${hash}`);
+  if (await fs.stat(target).catch(() => null)) return target;
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  const input = await fs.readFile(absolute);
+  const output = input.length >= 2 && input[0] === 0x1f && input[1] === 0x8b
+    ? zlib.gunzipSync(input)
+    : input;
+  await fs.writeFile(target, output);
+  return target;
+}
+
+function run(executable, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, args, { windowsHide: true, shell: false, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "", stderr = "";
+    child.stdout.on("data", chunk => { if (stdout.length < 2_000_000) stdout += chunk.toString(); });
+    child.stderr.on("data", chunk => { if (stderr.length < 16_000) stderr += chunk.toString(); });
+    child.once("error", error => reject(new Error(`Could not start Atlas TinyASR: ${error.message}`)));
+    child.once("close", code => {
+      if (code === 0) resolve(stdout.trim());
+      else reject(new Error(`TinyASR exited with code ${code}.${stderr ? ` ${stderr.trim()}` : ""}`));
+    });
+  });
+}
+
+module.exports = { TinyAsrSTT };
