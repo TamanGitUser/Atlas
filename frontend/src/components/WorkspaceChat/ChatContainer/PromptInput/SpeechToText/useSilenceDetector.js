@@ -23,7 +23,7 @@ export default function useSilenceDetector(stream, { onSilence, onSpeech, silenc
     onSilenceRef.current = onSilence;
     onLevelRef.current = onLevel;
     onSpeechRef.current = onSpeech;
-  }, [onSilence, onLevel]);
+  }, [onSilence, onLevel, onSpeech]);
 
   useEffect(() => {
     if (!stream) return;
