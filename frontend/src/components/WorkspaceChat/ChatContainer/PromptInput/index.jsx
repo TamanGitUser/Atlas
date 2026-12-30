@@ -97,12 +97,13 @@ export default function PromptInput({
   function handlePromptUpdate(e) {
     const { messageContent, writeMode = "replace" } = e?.detail ?? {};
     if (writeMode === "speech-start") {
-      const start = textareaRef.current?.selectionStart ?? promptInput.length;
+      const currentText = textareaRef.current?.value ?? promptInput;
+      const start = textareaRef.current?.selectionStart ?? currentText.length;
       const end = textareaRef.current?.selectionEnd ?? start;
       speechDraftRef.current = {
         active: true,
-        prefix: promptInput.slice(0, start),
-        suffix: promptInput.slice(end),
+        prefix: currentText.slice(0, start),
+        suffix: currentText.slice(end),
         transcript: "",
       };
       return;
@@ -111,7 +112,7 @@ export default function PromptInput({
       const draft = speechDraftRef.current;
       if (!draft.active) {
         draft.active = true;
-        draft.prefix = promptInput;
+        draft.prefix = textareaRef.current?.value ?? promptInput;
         draft.suffix = "";
       }
       draft.transcript = messageContent ?? "";
