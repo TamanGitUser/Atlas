@@ -38,7 +38,7 @@ const PROVIDERS = [
     name: "TinyASR (Local, Kurdish)",
     value: "tinyasr",
     logo: AtlasLogo,
-    options: () => <TinyAsrOptions />,
+    options: (_settings, markChanged) => <TinyAsrOptions onChange={markChanged} />,
     description: "Offline Kurdish Sorani and Kurmanji speech recognition, with Persian and other language packs.",
   },
   {
@@ -191,7 +191,7 @@ export default function SpeechToTextProvider({ settings }) {
           {selectedProvider &&
             PROVIDERS.find(
               (provider) => provider.value === selectedProvider
-            )?.options?.(settings)}
+            )?.options?.(settings, () => setHasChanges(true))}
         </div>
         {selectedProvider === "whisper.cpp" && (
           <div className="mt-6 pt-6 border-t border-white/10 flex flex-col gap-y-4">
