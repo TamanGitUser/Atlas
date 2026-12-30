@@ -16,6 +16,7 @@ import ElevenLabsTTSOptions from "@/components/TextToSpeech/ElevenLabsOptions";
 import PiperTTSOptions from "@/components/TextToSpeech/PiperTTSOptions";
 import OpenAiGenericTTSOptions from "@/components/TextToSpeech/OpenAiGenericOptions";
 import KokoroTTSOptions from "@/components/TextToSpeech/KokoroOptions";
+import GeminiTTSOptions from "@/components/TextToSpeech/GeminiOptions";
 import ProviderSearchMenu from "@/components/lib/ProviderSearchMenu";
 
 const PROVIDERS = [
@@ -25,6 +26,13 @@ const PROVIDERS = [
     logo: AtlasLogo,
     options: (settings) => <BrowserNative settings={settings} />,
     description: "Uses your browser's built in TTS service if supported.",
+  },
+  {
+    name: "Gemini TTS",
+    value: "gemini",
+    logo: AtlasLogo,
+    options: (settings) => <GeminiTTSOptions settings={settings} />,
+    description: "Google Gemini 3.8 streaming TTS with prebuilt and Extended Voice Library voices.",
   },
   {
     name: "OpenAI",
