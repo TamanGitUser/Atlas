@@ -44,6 +44,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
   const [handsFree, setHandsFree] = useState(false);
   const sessionRef = useRef(null);
   const handsFreeRef = useRef(false);
+  const audioContextRef = useRef(null);
 
   const releaseAudio = useCallback((session) => {
     if (!session) return;
@@ -54,8 +55,6 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     try { session.source?.disconnect(); } catch {}
     try { session.gain?.disconnect(); } catch {}
     session.mediaStream?.getTracks().forEach((track) => track.stop());
-    if (session.context && session.context.state !== "closed")
-      session.context.close().catch(() => {});
     setStream(null);
     setAudioLevel(0);
   }, []);
@@ -102,6 +101,12 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
     let mediaStream = null;
     try {
+      let context = audioContextRef.current;
+      if (!context || context.state === "closed") {
+        context = new AudioContext();
+        audioContextRef.current = context;
+      }
+      await context.resume();
       mediaStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -114,7 +119,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
       const session = {
         socket,
         mediaStream,
-        context: null,
+        context,
         source: null,
         processor: null,
         gain: null,
@@ -157,8 +162,6 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
             return;
           }
           try {
-            const context = new AudioContext();
-            await context.resume();
             const source = context.createMediaStreamSource(mediaStream);
             const processor = context.createScriptProcessor(4096, 1, 1);
             const gain = context.createGain();
@@ -293,11 +296,15 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
   useEffect(() => () => {
     handsFreeRef.current = false;
     const session = sessionRef.current;
-    if (!session) return;
-    session.ending = true;
-    releaseAudio(session);
-    try { session.socket.close(); } catch {}
-    sessionRef.current = null;
+    if (session) {
+      session.ending = true;
+      releaseAudio(session);
+      try { session.socket.close(); } catch {}
+      sessionRef.current = null;
+    }
+    const context = audioContextRef.current;
+    if (context && context.state !== "closed") context.close().catch(() => {});
+    audioContextRef.current = null;
   }, [releaseAudio]);
 
   return (
