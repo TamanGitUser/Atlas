@@ -901,6 +901,16 @@ const KEY_MAPPING = {
     ],
   },
 
+  // Atlas local TinyASR / TinyLID paths. Model files are downloaded separately and are never bundled.
+  STTTinyAsrModelPath: { envKey: "STT_TINYASR_MODEL_PATH", checks: [isNotEmpty] },
+  STTTinyAsrVadPath: { envKey: "STT_TINYASR_VAD_PATH", checks: [isNotEmpty] },
+  STTTinyAsrLidPath: { envKey: "STT_TINYASR_LID_PATH", checks: [] },
+  STTTinyAsrLanguage: {
+    envKey: "STT_TINYASR_LANGUAGE",
+    checks: [(input) => /^(auto|[a-z]{2}(-[A-Za-z0-9]+)?)$/i.test(String(input)) ? null : "Choose Auto-detect or a TinyASR language code."],
+  },
+  STTTinyAsrExecutable: { envKey: "STT_TINYASR_EXECUTABLE", checks: [] },
+
   // DeepSeek Options
   DeepSeekApiKey: {
     envKey: "DEEPSEEK_API_KEY",
@@ -1282,6 +1292,7 @@ function supportedSTTProvider(input = "") {
     "groq",
     "generic-openai",
     "whisper.cpp",
+    "tinyasr",
   ].includes(input);
   return validSelection ? null : `${input} is not a valid STT provider.`;
 }
@@ -1830,6 +1841,11 @@ function dumpENV() {
     "STT_WHISPER_CPP_EXECUTABLE",
     "STT_WHISPER_CPP_MODEL_PATH",
     "STT_WHISPER_CPP_LANGUAGE",
+    "STT_TINYASR_MODEL_PATH",
+    "STT_TINYASR_VAD_PATH",
+    "STT_TINYASR_LID_PATH",
+    "STT_TINYASR_LANGUAGE",
+    "STT_TINYASR_EXECUTABLE",
 
     // Legacy provider overrides that are still read when set
     "CEREBRAS_MODEL_TOKEN_LIMIT",
