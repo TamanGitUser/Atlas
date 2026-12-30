@@ -403,6 +403,18 @@ const FILE_PICKER_FILTERS = {
   "ffmpeg-executable": [
     { name: "FFmpeg executable", extensions: ["exe"] },
   ],
+  "tinyasr-model": [
+    { name: "TinyASR model files", extensions: ["gz", "tzf"] },
+  ],
+  "tinyasr-vad": [
+    { name: "Silero VAD model files", extensions: ["gz", "onnx"] },
+  ],
+  "tinyasr-lid": [
+    { name: "TinyLID model files", extensions: ["gz", "bin"] },
+  ],
+  "tinyasr-executable": [
+    { name: "Atlas TinyASR executable", extensions: ["exe"] },
+  ],
 };
 
 ipcMain.handle("atlas:select-file", async (_event, purpose) => {
