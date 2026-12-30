@@ -1692,47 +1692,70 @@ function systemEndpoints(app) {
       } catch (error) { response.status(400).json({ success: false, error: error.message || "Could not load Gemini voices." }); }
     }
   );
-  app.ws("/system/transcribe-live", async (socket, request) => {
+  app.ws("/system/transcribe-live", (socket) => {
     let child = null;
-    try {
-      const user = await userFromSession(request);
-      if (!user) {
-        socket.send(JSON.stringify({ type: "error", message: "Atlas session authentication is required." }));
+    let authorized = false;
+    let starting = false;
+
+    const sendError = (message) => {
+      if (socket.readyState === socket.OPEN) {
+        socket.send(JSON.stringify({ type: "error", message }));
         socket.close();
-        return;
       }
-      if ((process.env.STT_PROVIDER || "native") !== "tinyasr") {
-        socket.send(JSON.stringify({ type: "error", message: "Live local transcription currently requires TinyASR to be selected in Atlas audio settings." }));
-        socket.close();
-        return;
-      }
-      const { TinyAsrSTT } = require("../utils/SpeechToText/tinyAsr");
-      child = await new TinyAsrSTT().startStream({
-        onTranscript: (event) => {
-          if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(event));
-        },
-        onError: (error) => {
-          if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "error", message: error.message }));
-        },
-        onClose: () => {
-          if (socket.readyState === socket.OPEN) socket.close();
-        },
-      });
-      socket.on("message", (data, isBinary) => {
+    };
+
+    socket.on("message", async (data, isBinary) => {
+      try {
+        if (!authorized) {
+          if (isBinary || starting) return;
+          const auth = JSON.parse(String(data));
+          if (auth?.type !== "auth" || !auth.token) {
+            sendError("Atlas session authentication is required.");
+            return;
+          }
+          starting = true;
+          const user = await userFromSession({
+            header: (name) => name === "Authorization" ? "Bearer " + auth.token : null,
+          });
+          if (!user) {
+            sendError("Your Atlas session has expired. Sign in again.");
+            return;
+          }
+          if ((process.env.STT_PROVIDER || "native") !== "tinyasr") {
+            sendError("Live local transcription currently requires TinyASR to be selected in Atlas audio settings.");
+            return;
+          }
+          const { TinyAsrSTT } = require("../utils/SpeechToText/tinyAsr");
+          child = await new TinyAsrSTT().startStream({
+            onTranscript: (event) => {
+              if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(event));
+            },
+            onError: (error) => {
+              if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "error", message: error.message }));
+            },
+            onClose: () => {
+              if (socket.readyState === socket.OPEN) socket.close();
+            },
+          });
+          authorized = true;
+          starting = false;
+          if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ type: "ready" }));
+          return;
+        }
+
         if (!child || child.killed || child.stdin.destroyed) return;
         if (isBinary) child.stdin.write(data);
         else if (String(data) === "END") child.stdin.end();
-      });
-      socket.on("close", () => {
+      } catch (error) {
+        starting = false;
+        sendError(error.message || "Could not start live transcription.");
         if (child && !child.stdin.destroyed) child.stdin.end();
-      });
-    } catch (error) {
-      if (socket.readyState === socket.OPEN) {
-        socket.send(JSON.stringify({ type: "error", message: error.message || "Could not start live transcription." }));
-        socket.close();
       }
+    });
+
+    socket.on("close", () => {
       if (child && !child.stdin.destroyed) child.stdin.end();
-    }
+    });
   });
 
   app.post(
