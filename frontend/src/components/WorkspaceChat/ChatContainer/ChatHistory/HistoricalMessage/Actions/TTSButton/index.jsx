@@ -13,6 +13,7 @@ export default function TTSMessage({ slug, chatId, message }) {
 
   switch (provider) {
     case "openai":
+    case "gemini":
     case "generic-openai":
     case "elevenlabs":
     case "kokoro":
