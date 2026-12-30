@@ -3,6 +3,7 @@ import debounce from "lodash.debounce";
 import { ArrowUp, At } from "@phosphor-icons/react";
 import StopGenerationButton from "./StopGenerationButton";
 import SpeechToText from "./SpeechToText";
+import VoiceModelPicker from "./VoiceModelPicker";
 import { Tooltip } from "react-tooltip";
 import AttachmentManager from "./Attachments";
 import AttachItem from "./AttachItem";
@@ -416,6 +417,7 @@ export default function PromptInput({
                 </div>
                 <div className="flex gap-x-2 items-center">
                   <SpeechToText sendCommand={sendCommand} />
+                  <VoiceModelPicker workspace={workspace} />
                   {isStreaming ? (
                     <StopGenerationButton />
                   ) : (
