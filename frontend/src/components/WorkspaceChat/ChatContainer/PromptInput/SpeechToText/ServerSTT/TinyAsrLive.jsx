@@ -63,13 +63,8 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     setListening(false);
     setProcessing(true);
     releaseAudio(session);
-    const finish = () => {
-      if (session.socket.readyState === WebSocket.OPEN)
-        session.socket.send("END");
-    };
-    if (session.socket.readyState === WebSocket.OPEN) finish();
-    else if (session.socket.readyState === WebSocket.CONNECTING)
-      session.socket.addEventListener("open", finish, { once: true });
+    if (session.ready && session.socket.readyState === WebSocket.OPEN)
+      session.socket.send("END");
   }, [releaseAudio]);
 
   useSilenceDetector(listening ? stream : null, {
@@ -103,6 +98,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
         processor: null,
         gain: null,
         ending: false,
+        ready: false,
         final: false,
       };
       sessionRef.current = session;
@@ -128,6 +124,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
         }
 
         if (message.type === "ready") {
+          session.ready = true;
           if (session.ending) {
             if (socket.readyState === WebSocket.OPEN) socket.send("END");
             return;
