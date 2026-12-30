@@ -61,6 +61,7 @@ export default function PromptInput({
   const [_, setFocused] = useState(false);
   const undoStack = useRef([]);
   const redoStack = useRef([]);
+  const speechDraftRef = useRef({ active: false, prefix: "", suffix: "", transcript: "" });
   const { textSize, textSizeClass } = useTextSize();
   // iOS Safari zooms into inputs under 16px on focus, so mobile devices get at least 16px.
   const inputTextSizeClass =
@@ -95,6 +96,44 @@ export default function PromptInput({
    */
   function handlePromptUpdate(e) {
     const { messageContent, writeMode = "replace" } = e?.detail ?? {};
+    if (writeMode === "speech-start") {
+      const start = textareaRef.current?.selectionStart ?? promptInput.length;
+      const end = textareaRef.current?.selectionEnd ?? start;
+      speechDraftRef.current = {
+        active: true,
+        prefix: promptInput.slice(0, start),
+        suffix: promptInput.slice(end),
+        transcript: "",
+      };
+      return;
+    }
+    if (writeMode === "speech-update") {
+      const draft = speechDraftRef.current;
+      if (!draft.active) {
+        draft.active = true;
+        draft.prefix = promptInput;
+        draft.suffix = "";
+      }
+      draft.transcript = messageContent ?? "";
+      setPromptInput(draft.prefix + draft.transcript + draft.suffix);
+      setTimeout(() => {
+        if (!textareaRef.current) return;
+        const cursor = draft.prefix.length + draft.transcript.length;
+        textareaRef.current.setSelectionRange(cursor, cursor);
+        adjustTextArea({ target: textareaRef.current });
+      }, 0);
+      return;
+    }
+    if (writeMode === "speech-end") {
+      speechDraftRef.current.active = false;
+      return;
+    }
+    if (writeMode === "speech-cancel") {
+      const draft = speechDraftRef.current;
+      if (draft.active) setPromptInput(draft.prefix + draft.suffix);
+      speechDraftRef.current = { active: false, prefix: "", suffix: "", transcript: "" };
+      return;
+    }
     if (writeMode === "append") setPromptInput((prev) => prev + messageContent);
     else if (writeMode === "prepend")
       setPromptInput((prev) => messageContent + " " + prev);
