@@ -24,6 +24,7 @@ export default function ServerSTT({ sendCommand }) {
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [stream, setStream] = useState(null);
+  const [audioLevel, setAudioLevel] = useState(0);
   const recorderRef = useRef(null);
   const chunksRef = useRef([]);
 
@@ -35,6 +36,7 @@ export default function ServerSTT({ sendCommand }) {
   useSilenceDetector(listening ? stream : null, {
     onSilence: stopListening,
     silenceMs: SILENCE_INTERVAL,
+    onLevel: setAudioLevel,
   });
 
   const startListening = useCallback(async () => {
@@ -75,6 +77,7 @@ export default function ServerSTT({ sendCommand }) {
         audioStream.getTracks().forEach((track) => track.stop());
         setStream(null);
         setListening(false);
+        setAudioLevel(0);
         recorderRef.current = null;
 
         const chunks = chunksRef.current;
@@ -115,6 +118,7 @@ export default function ServerSTT({ sendCommand }) {
     <MicButton
       listening={listening}
       processing={processing}
+      audioLevel={audioLevel}
       onStart={startListening}
       onStop={stopListening}
     />

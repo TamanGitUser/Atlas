@@ -1191,3 +1191,20 @@ textarea {
     "Segoe UI Symbol",
     "Noto Color Emoji" !important;
 }
+
+/* Persian interface typography: Sahel (SIL Open Font License). */
+@font-face {
+  font-family: "Atlas Sahel";
+  src: url("./media/fonts/Sahel-FD.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+}
+html:lang(fa),
+html:lang(fa) body,
+html:lang(fa) button,
+html:lang(fa) input,
+html:lang(fa) select,
+html:lang(fa) textarea {
+  font-family: "Atlas Sahel", "plus-jakarta-sans", sans-serif;
+}

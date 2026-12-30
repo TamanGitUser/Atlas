@@ -11,12 +11,15 @@ const FFT_SIZE = 2048;
  * @param {Object} options
  * @param {() => void} options.onSilence
  * @param {number} options.silenceMs
+ * @param {(level:number)=>void} [options.onLevel]
  */
-export default function useSilenceDetector(stream, { onSilence, silenceMs }) {
+export default function useSilenceDetector(stream, { onSilence, silenceMs, onLevel }) {
   const onSilenceRef = useRef(onSilence);
+  const onLevelRef = useRef(onLevel);
   useEffect(() => {
     onSilenceRef.current = onSilence;
-  }, [onSilence]);
+    onLevelRef.current = onLevel;
+  }, [onSilence, onLevel]);
 
   useEffect(() => {
     if (!stream) return;
@@ -43,6 +46,7 @@ export default function useSilenceDetector(stream, { onSilence, silenceMs }) {
       }
       const rms = Math.sqrt(sumSquares / buffer.length);
 
+      onLevelRef.current?.(Math.min(1, rms / 0.12));
       if (rms > RMS_THRESHOLD) {
         hasSpoken = true;
         if (silenceTimer) {

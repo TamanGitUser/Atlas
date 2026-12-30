@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { Microphone, CircleNotch } from "@phosphor-icons/react";
+import { CircleNotch } from "@phosphor-icons/react";
 import { Tooltip } from "react-tooltip";
 import { useTranslation } from "react-i18next";
 import { PROMPT_INPUT_EVENT } from "../../../PromptInput";
@@ -20,6 +20,7 @@ export default function MicButton({
   processing = false,
   onStart,
   onStop,
+  audioLevel = 0,
 }) {
   const { t } = useTranslation();
 
@@ -63,16 +64,16 @@ export default function MicButton({
           weight="bold"
           className="pointer-events-none text-white light:text-slate-800 animate-spin shrink-0"
         />
+      ) : listening ? (
+        <span className="flex items-center justify-center gap-[2px] w-5 h-5" aria-label="Listening" role="img">
+          {Array.from({ length: 7 }, (_, index) => {
+            const weight = 1 - Math.abs(index - 3) / 4;
+            const height = 3 + Math.max(0, Math.min(1, audioLevel)) * 15 * weight;
+            return <span key={index} className="w-[2px] rounded-full bg-white light:bg-slate-800 transition-[height] duration-75" style={{ height: `${height}px` }} />;
+          })}
+        </span>
       ) : (
-        <Microphone
-          weight="regular"
-          size={18}
-          className={`pointer-events-none text-zinc-300 light:text-slate-600 group-hover:text-white light:group-hover:text-slate-600 shrink-0 ${
-            listening
-              ? "animate-pulse-glow !text-white light:!text-slate-800"
-              : ""
-          }`}
-        />
+        <Microphone weight="regular" size={18} className="pointer-events-none text-zinc-300 light:text-slate-600 group-hover:text-white light:group-hover:text-slate-600 shrink-0" />
       )}
       <Tooltip
         id="tooltip-microphone-btn"
