@@ -658,6 +658,25 @@ function systemEndpoints(app) {
   );
 
   app.get(
+    "/system/local-tinyasr-config",
+    [validatedRequest, flexUserRoleValid([ROLES.admin])],
+    async (_request, response) => {
+      try {
+        return response.status(200).json({
+          modelPath: process.env.STT_TINYASR_MODEL_PATH || "",
+          vadPath: process.env.STT_TINYASR_VAD_PATH || "",
+          lidPath: process.env.STT_TINYASR_LID_PATH || "",
+          language: process.env.STT_TINYASR_LANGUAGE || "auto",
+          executable: process.env.STT_TINYASR_EXECUTABLE || "",
+        });
+      } catch (error) {
+        console.error("Failed to read local TinyASR configuration:", error);
+        return response.sendStatus(500).end();
+      }
+    }
+  );
+
+  app.get(
     "/system/local-llama-config",
     [validatedRequest, flexUserRoleValid([ROLES.admin])],
     async (_request, response) => {
