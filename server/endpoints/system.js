@@ -1681,6 +1681,17 @@ function systemEndpoints(app) {
     }
   );
 
+  app.get(
+    "/system/gemini-tts-voices",
+    [validatedRequest, flexUserRoleValid([ROLES.all])],
+    async (request, response) => {
+      try {
+        const { GeminiTTS } = require("../utils/TextToSpeech/gemini");
+        const result = await new GeminiTTS().listVoices(String(request.query.search || ""));
+        response.status(200).json(result);
+      } catch (error) { response.status(400).json({ success: false, error: error.message || "Could not load Gemini voices." }); }
+    }
+  );
   app.post(
     "/system/transcribe-audio",
     [validatedRequest, flexUserRoleValid([ROLES.all]), handleAudioUpload],
