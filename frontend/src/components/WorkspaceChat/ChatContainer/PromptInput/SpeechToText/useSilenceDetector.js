@@ -10,15 +10,18 @@ const FFT_SIZE = 2048;
  * @param {MediaStream | null} stream
  * @param {Object} options
  * @param {() => void} options.onSilence
+ * @param {() => void} [options.onSpeech]
  * @param {number} options.silenceMs
  * @param {(level:number)=>void} [options.onLevel]
  */
-export default function useSilenceDetector(stream, { onSilence, silenceMs, onLevel }) {
+export default function useSilenceDetector(stream, { onSilence, onSpeech, silenceMs, onLevel }) {
   const onSilenceRef = useRef(onSilence);
   const onLevelRef = useRef(onLevel);
+  const onSpeechRef = useRef(onSpeech);
   useEffect(() => {
     onSilenceRef.current = onSilence;
     onLevelRef.current = onLevel;
+    onSpeechRef.current = onSpeech;
   }, [onSilence, onLevel]);
 
   useEffect(() => {
@@ -48,6 +51,7 @@ export default function useSilenceDetector(stream, { onSilence, silenceMs, onLev
 
       onLevelRef.current?.(Math.min(1, rms / 0.12));
       if (rms > RMS_THRESHOLD) {
+        if (!hasSpoken) onSpeechRef.current?.();
         hasSpoken = true;
         if (silenceTimer) {
           clearTimeout(silenceTimer);
