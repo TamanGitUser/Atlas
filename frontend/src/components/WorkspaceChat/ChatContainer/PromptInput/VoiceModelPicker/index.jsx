@@ -100,7 +100,10 @@ export default function VoiceModelPicker({ workspace }) {
       >
         {loading ? <option value={selectedModel}>Loading models…</option> : null}
         {!loading && options.length === 0 ? <option value="">No models found</option> : null}
-        {selectedModel && !options.some((model) => model.id === selectedModel) && (\n          <option value={selectedModel} key={selectedModel}>{selectedModel}</option>\n        )}\n        {options.map((model) => (
+        {selectedModel && !options.some((model) => model.id === selectedModel) && (
+          <option value={selectedModel} key={selectedModel}>{selectedModel}</option>
+        )}
+        {options.map((model) => (
           <option key={model.id} value={model.id}>{model.name}</option>
         ))}
       </select>
