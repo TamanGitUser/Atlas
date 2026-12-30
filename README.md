@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="frontend/public/atlas-mountain.svg" alt="Atlas mountain logo" width="420" />
+  <img src="frontend/public/atlas-logo.webp" alt="Atlas mountain logo" width="420" />
 </p>
 
 <h1 align="center">Atlas</h1>

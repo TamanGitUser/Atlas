@@ -34,7 +34,7 @@ class MetaGenerator {
     start_url: "/",
     icons: [
       {
-        src: "/atlas-mountain.svg",
+        src: "/atlas-logo.webp",
         sizes: "any",
       },
     ],
@@ -53,7 +53,7 @@ class MetaGenerator {
     return [
       {
         tag: "link",
-        props: { type: "image/svg+xml", href: "/atlas-mountain.svg" },
+        props: { type: "image/webp", href: "/atlas-logo.webp" },
         content: null,
       },
       {
@@ -102,7 +102,7 @@ class MetaGenerator {
         props: {
           property: "og:image",
           content:
-            "/atlas-mountain.svg",
+            "/atlas-logo.webp",
         },
       },
 
@@ -134,12 +134,12 @@ class MetaGenerator {
         props: {
           property: "twitter:image",
           content:
-            "/atlas-mountain.svg",
+            "/atlas-logo.webp",
         },
       },
 
-      { tag: "link", props: { rel: "icon", href: "/atlas-mountain.svg" } },
-      { tag: "link", props: { rel: "apple-touch-icon", href: "/atlas-mountain.svg" } },
+      { tag: "link", props: { rel: "icon", href: "/atlas-logo.webp" } },
+      { tag: "link", props: { rel: "apple-touch-icon", href: "/atlas-logo.webp" } },
 
       // PWA specific tags
       {
@@ -204,12 +204,12 @@ class MetaGenerator {
   }
 
   #validUrl(faviconUrl = null) {
-    if (faviconUrl === null) return "/atlas-mountain.svg";
+    if (faviconUrl === null) return "/atlas-logo.webp";
     try {
       const url = new URL(faviconUrl);
       return url.toString();
     } catch {
-      return "/atlas-mountain.svg";
+      return "/atlas-logo.webp";
     }
   }
 
@@ -355,13 +355,13 @@ class MetaGenerator {
         null
       );
 
-      let iconUrl = "/atlas-mountain.svg";
+      let iconUrl = "/atlas-logo.webp";
       if (faviconURL) {
         try {
           new URL(faviconURL);
           iconUrl = faviconURL;
         } catch {
-          iconUrl = "/atlas-mountain.svg";
+          iconUrl = "/atlas-logo.webp";
         }
       }
 

@@ -6,9 +6,9 @@
   "start_url": "/",
   "icons": [
     {
-      "src": "/atlas-mountain.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "/atlas-logo.webp",
+      "sizes": "512x512",
+      "type": "image/webp"
     }
   ]
 }

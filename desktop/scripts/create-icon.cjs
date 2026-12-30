@@ -7,7 +7,7 @@ const sharp = require(path.resolve(
 
 async function createIcon() {
   const repositoryRoot = path.resolve(__dirname, "../..");
-  const source = path.join(repositoryRoot, "frontend", "public", "atlas-mountain.svg");
+  const source = path.join(repositoryRoot, "frontend", "public", "atlas-logo.webp");
   const outputDirectory = path.join(__dirname, "..", "assets");
   const output = path.join(outputDirectory, "atlas.ico");
 
