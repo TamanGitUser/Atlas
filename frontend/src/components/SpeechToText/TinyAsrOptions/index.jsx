@@ -25,7 +25,7 @@ function ModelPathField({ label, name, value, onChange, purpose, placeholder, di
   );
 }
 
-export default function TinyAsrOptions() {
+export default function TinyAsrOptions({ onChange }) {
   const [config, setConfig] = useState(null);
   useEffect(() => {
     let active = true;
@@ -33,7 +33,7 @@ export default function TinyAsrOptions() {
     return () => { active = false; };
   }, []);
 
-  const update = (key, value) => setConfig(current => ({ ...(current || {}), [key]: value }));
+  const update = (key, value) => { setConfig(current => ({ ...(current || {}), [key]: value })); onChange?.(); };
   const disabled = !config;
 
   return (
