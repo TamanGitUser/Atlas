@@ -19,6 +19,9 @@ function getSTTProvider() {
     case "whisper.cpp":
       const { WhisperCppSTT } = require("./whisperCpp");
       return new WhisperCppSTT();
+    case "tinyasr":
+      const { TinyAsrSTT } = require("./tinyAsr");
+      return new TinyAsrSTT();
     default:
       throw new Error(
         `STT_PROVIDER "${provider}" is not a server-side provider.`
