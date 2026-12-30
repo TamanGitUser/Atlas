@@ -20,6 +20,54 @@ class TinyAsrSTT {
       throw new Error("Automatic language detection requires the TinyLID model. Select a language manually or configure tinylid.bin.gz.");
   }
 
+  async startStream({ onTranscript, onError, onClose } = {}) {
+    const executable = path.resolve(this.executable);
+    const stat = await fs.stat(executable).catch(() => null);
+    if (!stat?.isFile()) throw new Error("Atlas TinyASR runtime is missing. Reinstall Atlas or configure STT_TINYASR_EXECUTABLE.");
+    const model = await unpackModel(this.modelPath, "asr");
+    const vad = await unpackModel(this.vadPath, "vad");
+    const lid = this.lidPath ? await unpackModel(this.lidPath, "lid") : null;
+    const args = ["--stream", "--model", model, "--vad", vad, "--language", this.language];
+    if (lid) args.push("--lid", lid);
+    const child = spawn(executable, args, {
+      windowsHide: true,
+      shell: false,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    let pending = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      pending += chunk;
+      let newline;
+      while ((newline = pending.indexOf("\n")) !== -1) {
+        const line = pending.slice(0, newline).trim();
+        pending = pending.slice(newline + 1);
+        if (!line) continue;
+        try { onTranscript?.(JSON.parse(line)); }
+        catch (error) { console.error("Invalid TinyASR stream event:", error); }
+      }
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => {
+      if (stderr.length < 16000) stderr += chunk;
+    });
+    child.once("error", (error) => onError?.(error));
+    child.once("close", (code) => {
+      const trailing = pending.trim();
+      if (trailing) {
+        try { onTranscript?.(JSON.parse(trailing)); }
+        catch (error) { console.error("Invalid final TinyASR stream event:", error); }
+      }
+      if (code !== 0) onError?.(new Error("TinyASR streaming process exited with code " + code + (stderr.trim() ? ": " + stderr.trim() : "")));
+      onClose?.(code);
+    });
+    child.stdin.on("error", (error) => {
+      if (error.code !== "EPIPE") onError?.(error);
+    });
+    return child;
+  }
+
   async transcribe(audioBuffer, filename = "audio.webm") {
     const executable = path.resolve(this.executable);
     const stat = await fs.stat(executable).catch(() => null);
