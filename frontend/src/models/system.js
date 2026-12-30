@@ -71,6 +71,20 @@ const System = {
    * Reads local whisper.cpp paths. The endpoint only returns these paths to
    * an authenticated administrator (or a single-user local instance).
    */
+  /**
+   * Reads local TinyASR model paths. Only administrators can read these host paths.
+   */
+  localTinyAsrConfig: async function () {
+    return await fetch(`${API_BASE}/system/local-tinyasr-config`, {
+      headers: baseHeaders(),
+      cache: "no-cache",
+    })
+      .then((res) => {
+        if (!res.ok) return null;
+        return res.json();
+      })
+      .catch(() => null);
+  },
   localWhisperConfig: async function () {
     return await fetch(`${API_BASE}/system/local-whisper-config`, {
       headers: baseHeaders(),
