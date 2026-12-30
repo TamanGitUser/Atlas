@@ -11,6 +11,7 @@ import useSilenceDetector from "../useSilenceDetector";
 const SILENCE_INTERVAL = 3800;
 const TARGET_RATE = 16000;
 let sharedAudioContext = null;
+let sharedHandsFree = false;
 
 function downsample(input, inputRate) {
   if (inputRate === TARGET_RATE) return input;
@@ -42,11 +43,9 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
   const [processing, setProcessing] = useState(false);
   const [stream, setStream] = useState(null);
   const [audioLevel, setAudioLevel] = useState(0);
-  const [handsFree, setHandsFree] = useState(() => {
-    try { return window.sessionStorage.getItem("atlas_handsfree_voice") === "1"; } catch { return false; }
-  });
+  const [handsFree, setHandsFree] = useState(sharedHandsFree);
   const sessionRef = useRef(null);
-  const handsFreeRef = useRef(handsFree);
+  const handsFreeRef = useRef(sharedHandsFree);
 
   const releaseAudio = useCallback((session) => {
     if (!session) return;
@@ -239,10 +238,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     const enabled = !handsFreeRef.current;
     handsFreeRef.current = enabled;
     setHandsFree(enabled);
-    try {
-      if (enabled) window.sessionStorage.setItem("atlas_handsfree_voice", "1");
-      else window.sessionStorage.removeItem("atlas_handsfree_voice");
-    } catch {}
+    sharedHandsFree = enabled;
     window.dispatchEvent(new CustomEvent("atlas:tts-interrupt"));
     if (enabled) {
       if (sessionRef.current) {
@@ -284,6 +280,8 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
           if (button) {
             const alreadyPlaying = button.dataset.ttsLoading === "true" || button.dataset.ttsSpeaking === "true";
             if (!autoPlayEnabled && !alreadyPlaying) button.click();
+            if (autoPlayEnabled && !alreadyPlaying && sessionRef.current)
+              sessionRef.current.ttsSpeaking = false;
             setTimeout(() => {
               const session = sessionRef.current;
               const activeButton = document.querySelector('[data-auto-play-chat-id="' + chatId + '"]');
