@@ -12,9 +12,10 @@ const FFT_SIZE = 2048;
  * @param {() => void} options.onSilence
  * @param {() => void} [options.onSpeech]
  * @param {number} options.silenceMs
+ * @param {number} [options.speechThreshold]
  * @param {(level:number)=>void} [options.onLevel]
  */
-export default function useSilenceDetector(stream, { onSilence, onSpeech, silenceMs, onLevel }) {
+export default function useSilenceDetector(stream, { onSilence, onSpeech, silenceMs, onLevel, speechThreshold = RMS_THRESHOLD }) {
   const onSilenceRef = useRef(onSilence);
   const onLevelRef = useRef(onLevel);
   const onSpeechRef = useRef(onSpeech);
@@ -39,6 +40,7 @@ export default function useSilenceDetector(stream, { onSilence, onSpeech, silenc
     let raf = null;
     let silenceTimer = null;
     let hasSpoken = false;
+    let speechFrames = 0;
 
     const tick = () => {
       analyser.getByteTimeDomainData(buffer);
@@ -50,15 +52,21 @@ export default function useSilenceDetector(stream, { onSilence, onSpeech, silenc
       const rms = Math.sqrt(sumSquares / buffer.length);
 
       onLevelRef.current?.(Math.min(1, rms / 0.12));
-      if (rms > RMS_THRESHOLD) {
-        if (!hasSpoken) onSpeechRef.current?.();
-        hasSpoken = true;
+      if (rms > speechThreshold) {
+        speechFrames += 1;
+        if (!hasSpoken && speechFrames >= 3) {
+          onSpeechRef.current?.();
+          hasSpoken = true;
+        }
         if (silenceTimer) {
           clearTimeout(silenceTimer);
           silenceTimer = null;
         }
-      } else if (hasSpoken && !silenceTimer) {
-        silenceTimer = setTimeout(() => onSilenceRef.current?.(), silenceMs);
+      } else {
+        speechFrames = 0;
+        if (hasSpoken && !silenceTimer) {
+          silenceTimer = setTimeout(() => onSilenceRef.current?.(), silenceMs);
+        }
       }
 
       raf = requestAnimationFrame(tick);
@@ -70,5 +78,5 @@ export default function useSilenceDetector(stream, { onSilence, onSpeech, silenc
       if (silenceTimer) clearTimeout(silenceTimer);
       if (ctx.state !== "closed") ctx.close().catch(() => {});
     };
-  }, [stream, silenceMs]);
+  }, [stream, silenceMs, speechThreshold]);
 }
