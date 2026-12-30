@@ -16,6 +16,7 @@ import DeepgramSTTOptions from "@/components/SpeechToText/DeepgramOptions";
 import LemonadeSTTOptions from "@/components/SpeechToText/LemonadeOptions";
 import GenericOpenAiSTTOptions from "@/components/SpeechToText/GenericOpenAiOptions";
 import GroqSTTOptions from "@/components/SpeechToText/GroqOptions";
+import TinyAsrOptions from "@/components/SpeechToText/TinyAsrOptions";
 import ProviderSearchMenu from "@/components/lib/ProviderSearchMenu";
 
 const PROVIDERS = [
@@ -32,6 +33,13 @@ const PROVIDERS = [
     logo: AtlasLogo,
     description:
       "Run a local whisper.cpp executable with an existing model file on the Atlas host.",
+  },
+  {
+    name: "TinyASR (Local, Kurdish)",
+    value: "tinyasr",
+    logo: AtlasLogo,
+    options: () => <TinyAsrOptions />,
+    description: "Offline Kurdish Sorani and Kurmanji speech recognition, with Persian and other language packs.",
   },
   {
     name: "OpenAI",
