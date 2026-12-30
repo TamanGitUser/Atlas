@@ -261,7 +261,8 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
             if (!alreadyPlaying) button.click();
             setTimeout(() => {
               const session = sessionRef.current;
-              if (session && session.ttsSpeaking && !session.ttsStarted)
+              const activeButton = document.querySelector('[data-auto-play-chat-id="' + chatId + '"]');
+              if (session && session.ttsSpeaking && !session.ttsStarted && activeButton?.dataset.ttsLoading !== "true")
                 session.ttsSpeaking = false;
             }, 5000);
             return;
