@@ -89,6 +89,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     onSilence,
     onSpeech: onSpeechDetected,
     silenceMs: SILENCE_INTERVAL,
+    speechThreshold: handsFree ? 0.018 : 0.008,
     onLevel: setAudioLevel,
   });
 
