@@ -6,7 +6,7 @@ import showToast from "@/utils/toast";
 import MicButton from "../MicButton";
 import useSilenceDetector from "../useSilenceDetector";
 
-const SILENCE_INTERVAL = 3_200; // ms of silence before auto-stop, matches BrowserNative.
+const SILENCE_INTERVAL = 3_800; // Leave room for short pauses between words.
 const MIME_CANDIDATES = [
   "audio/webm;codecs=opus",
   "audio/webm",
@@ -15,17 +15,16 @@ const MIME_CANDIDATES = [
 
 /**
  * Records mic audio with MediaRecorder and uploads it to the configured
- * server-side STT provider. Auto-stops after SILENCE_INTERVAL of mic silence
- * via useSilenceDetector. Honors `autoSubmitSttInput` on completion.
- * @param {Object} props - The component props
- * @param {(textToAppend: string, autoSubmit: boolean) => void} props.sendCommand - The function to send the command
- * @returns {React.ReactElement} The ServerSTT component
+ * server-side STT provider. Honors autoSubmitSttInput on completion.
+ * @param {Object} props
+ * @param {(command: Object) => void} props.sendCommand
  */
 export default function ServerSTT({ sendCommand }) {
   const { t } = useTranslation();
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [stream, setStream] = useState(null);
+  const [audioLevel, setAudioLevel] = useState(0);
   const recorderRef = useRef(null);
   const chunksRef = useRef([]);
 
@@ -37,6 +36,7 @@ export default function ServerSTT({ sendCommand }) {
   useSilenceDetector(listening ? stream : null, {
     onSilence: stopListening,
     silenceMs: SILENCE_INTERVAL,
+    onLevel: setAudioLevel,
   });
 
   const startListening = useCallback(async () => {
@@ -46,35 +46,58 @@ export default function ServerSTT({ sendCommand }) {
     }
 
     try {
+      // Explicitly request normal speech capture and automatic microphone gain.
       const audioStream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: false,
+          autoGainControl: true,
+          channelCount: { ideal: 1 },
+          sampleRate: { ideal: 48000 },
+        },
       });
-      const mimeType = MIME_CANDIDATES.find((m) =>
-        MediaRecorder.isTypeSupported(m)
+
+      const mimeType = MIME_CANDIDATES.find((candidate) =>
+        MediaRecorder.isTypeSupported(candidate)
       );
       const recorder = mimeType
         ? new MediaRecorder(audioStream, { mimeType })
         : new MediaRecorder(audioStream);
 
       chunksRef.current = [];
-      recorder.ondataavailable = (e) => {
-        if (e.data?.size > 0) chunksRef.current.push(e.data);
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size > 0) chunksRef.current.push(event.data);
       };
+
+      recorder.onerror = (event) => {
+        console.error("MediaRecorder error:", event.error || event);
+      };
+
       recorder.onstop = async () => {
-        audioStream.getTracks().forEach((t) => t.stop());
+        audioStream.getTracks().forEach((track) => track.stop());
         setStream(null);
         setListening(false);
+        setAudioLevel(0);
         recorderRef.current = null;
 
         const chunks = chunksRef.current;
         chunksRef.current = [];
-        if (!chunks.length) return;
-        const blob = new Blob(chunks, { type: recorder.mimeType });
-        if (blob.size === 0) return;
+        if (!chunks.length) {
+          showToast("Atlas did not receive any microphone audio. Check the selected input device.", "error", { clear: true });
+          return;
+        }
+
+        const blob = new Blob(chunks, {
+          type: recorder.mimeType || "audio/webm",
+        });
+        if (!blob.size) {
+          showToast("Atlas received an empty microphone recording. Please try again.", "error", { clear: true });
+          return;
+        }
 
         await uploadAndDispatch(
           blob,
-          recorder.mimeType,
+          recorder.mimeType || blob.type,
           sendCommand,
           setProcessing,
           t
@@ -82,11 +105,11 @@ export default function ServerSTT({ sendCommand }) {
       };
 
       recorderRef.current = recorder;
-      recorder.start();
+      recorder.start(250);
       setStream(audioStream);
       setListening(true);
-    } catch (e) {
-      console.error("Failed to start microphone:", e);
+    } catch (error) {
+      console.error("Failed to start microphone:", error);
       showToast(t("chat_window.stt_mic_denied"), "error", { clear: true });
     }
   }, [sendCommand, t]);
@@ -95,6 +118,7 @@ export default function ServerSTT({ sendCommand }) {
     <MicButton
       listening={listening}
       processing={processing}
+      audioLevel={audioLevel}
       onStart={startListening}
       onStop={stopListening}
     />
@@ -109,24 +133,39 @@ async function uploadAndDispatch(
   t
 ) {
   setProcessing(true);
-  const extension = mimeType.includes("ogg") ? "ogg" : "webm";
-  const { text, error } = await System.transcribeAudio(
-    blob,
-    `audio.${extension}`
-  );
-  setProcessing(false);
+  try {
+    const extension = String(mimeType || blob.type).toLowerCase().includes("ogg")
+      ? "ogg"
+      : "webm";
+    const { text, error } = await System.transcribeAudio(
+      blob,
+      `audio.${extension}`
+    );
 
-  if (error) {
-    showToast(t("chat_window.stt_transcription_failed", { error }), "error", {
-      clear: true,
+    if (error) {
+      showToast(t("chat_window.stt_transcription_failed", { error }), "error", {
+        clear: true,
+      });
+      return;
+    }
+    if (!text?.trim()) {
+      showToast("Whisper.cpp returned an empty transcript. Please try speaking again.", "error", { clear: true });
+      return;
+    }
+
+    sendCommand({
+      text: text.trim(),
+      autoSubmit: !!Appearance.get("autoSubmitSttInput"),
+      writeMode: "append",
     });
-    return;
+  } catch (error) {
+    console.error("Audio transcription request failed:", error);
+    showToast(
+      t("chat_window.stt_transcription_failed", { error: error.message }),
+      "error",
+      { clear: true }
+    );
+  } finally {
+    setProcessing(false);
   }
-  if (!text) return;
-
-  sendCommand({
-    text,
-    autoSubmit: !!Appearance.get("autoSubmitSttInput"),
-    writeMode: "append",
-  });
 }

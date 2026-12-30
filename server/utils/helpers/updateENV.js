@@ -8,6 +8,11 @@ const KEY_MAPPING = {
     postUpdate: [
       require("../AiProviders/embeddedLemonade/config")
         .manageEngineOnProviderChange,
+      async (_key, previousProvider, nextProvider) => {
+        if (previousProvider === "llama.cpp" && nextProvider !== "llama.cpp") {
+          await require("../AiProviders/llamaCpp/runtime").llamaCppRuntime.stop();
+        }
+      },
     ],
   },
   // Model Router Settings
@@ -162,6 +167,34 @@ const KEY_MAPPING = {
   MistralModelPref: {
     envKey: "MISTRAL_MODEL_PREF",
     checks: [isNotEmpty],
+  },
+
+  // Atlas local llama.cpp / GGUF settings. Paths are admin-controlled.
+  LlamaCppExecutable: {
+    envKey: "LLAMA_CPP_EXECUTABLE",
+    checks: [isNotEmpty],
+  },
+  LlamaCppModelPath: {
+    envKey: "LLAMA_CPP_MODEL_PATH",
+    checks: [isNotEmpty],
+  },
+  LlamaCppContextSize: {
+    envKey: "LLAMA_CPP_CONTEXT_SIZE",
+    checks: [
+      isInteger,
+      (input) =>
+        Number(input) >= 512 && Number(input) <= 131072
+          ? null
+          : "Context size must be between 512 and 131072.",
+    ],
+  },
+  LlamaCppGpuLayers: {
+    envKey: "LLAMA_CPP_GPU_LAYERS",
+    checks: [isInteger, nonNegative],
+  },
+  LlamaCppThreads: {
+    envKey: "LLAMA_CPP_THREADS",
+    checks: [optional(isInteger), optional(nonZero)],
   },
 
   // KoboldCPP Settings
@@ -843,6 +876,31 @@ const KEY_MAPPING = {
     checks: [isNotEmpty],
   },
 
+  // Atlas local FFmpeg executable override used for microphone audio conversion.
+  FfmpegExecutable: {
+    envKey: "FFMPEG_PATH",
+    checks: [],
+  },
+
+  // Atlas local Whisper.cpp paths. The executable path is admin-controlled.
+  STTWhisperCppExecutable: {
+    envKey: "STT_WHISPER_CPP_EXECUTABLE",
+    checks: [isNotEmpty],
+  },
+  STTWhisperCppModelPath: {
+    envKey: "STT_WHISPER_CPP_MODEL_PATH",
+    checks: [isNotEmpty],
+  },
+  STTWhisperCppLanguage: {
+    envKey: "STT_WHISPER_CPP_LANGUAGE",
+    checks: [
+      (input) =>
+        /^(auto|[a-z]{2})$/i.test(String(input))
+          ? null
+          : "Choose Auto-detect or a valid two-letter Whisper language code.",
+    ],
+  },
+
   // DeepSeek Options
   DeepSeekApiKey: {
     envKey: "DEEPSEEK_API_KEY",
@@ -1223,6 +1281,7 @@ function supportedSTTProvider(input = "") {
     "deepgram",
     "groq",
     "generic-openai",
+    "whisper.cpp",
   ].includes(input);
   return validSelection ? null : `${input} is not a valid STT provider.`;
 }
@@ -1243,6 +1302,7 @@ function supportedLLM(input = "") {
     "azure",
     "anthropic",
     "gemini",
+    "llama.cpp",
     "lmstudio",
     "localai",
     "ollama",
@@ -1761,6 +1821,16 @@ function dumpENV() {
     "SCHEDULED_JOB_TIMEOUT_MS",
     "DOCUMENT_SYNC_STALE_AFTER_MS",
 
+    // Atlas local inference and microphone executables/model paths.
+    "LLAMA_CPP_EXECUTABLE",
+    "LLAMA_CPP_MODEL_PATH",
+    "LLAMA_CPP_CONTEXT_SIZE",
+    "LLAMA_CPP_GPU_LAYERS",
+    "LLAMA_CPP_THREADS",
+    "STT_WHISPER_CPP_EXECUTABLE",
+    "STT_WHISPER_CPP_MODEL_PATH",
+    "STT_WHISPER_CPP_LANGUAGE",
+
     // Legacy provider overrides that are still read when set
     "CEREBRAS_MODEL_TOKEN_LIMIT",
     "DEEPSEEK_MAX_TOKENS",
@@ -1789,7 +1859,7 @@ function dumpENV() {
     .map(([key, value]) => `${key}='${sanitizeValue(value)}'`)
     .join("\n");
 
-  const envPath = path.join(__dirname, "../../.env");
+  const envPath = process.env.ATLAS_ENV_PATH || path.join(__dirname, "../../.env");
   fs.writeFileSync(envPath, envResult, { encoding: "utf8", flag: "w" });
   return true;
 }

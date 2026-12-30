@@ -592,6 +592,10 @@ const SystemSettings = {
       STTGroqApiKey: !!process.env.STT_GROQ_API_KEY,
       STTGroqModel: process.env.STT_GROQ_MODEL,
 
+      // Only expose configured flags here; actual local paths require an authenticated admin endpoint.
+      STTWhisperCppExecutable: !!process.env.STT_WHISPER_CPP_EXECUTABLE,
+      STTWhisperCppModelPath: !!process.env.STT_WHISPER_CPP_MODEL_PATH,
+
       // --------------------------------------------------------
       // Agent Settings & Configs
       // --------------------------------------------------------
@@ -942,6 +946,13 @@ const SystemSettings = {
       KoboldCPPBasePath: process.env.KOBOLD_CPP_BASE_PATH,
       KoboldCPPTokenLimit: process.env.KOBOLD_CPP_MODEL_TOKEN_LIMIT,
       KoboldCPPMaxTokens: process.env.KOBOLD_CPP_MAX_TOKENS,
+
+      // Atlas local GGUF / llama.cpp configuration. Never expose host paths here.
+      LlamaCppExecutableConfigured: !!process.env.LLAMA_CPP_EXECUTABLE,
+      LlamaCppModelPathConfigured: !!process.env.LLAMA_CPP_MODEL_PATH,
+      LlamaCppContextSize: process.env.LLAMA_CPP_CONTEXT_SIZE || 4096,
+      LlamaCppGpuLayers: process.env.LLAMA_CPP_GPU_LAYERS || 0,
+      LlamaCppThreads: process.env.LLAMA_CPP_THREADS || 0,
 
       // Text Generation Web UI Keys
       TextGenWebUIBasePath: process.env.TEXT_GEN_WEB_UI_BASE_PATH,

@@ -68,6 +68,36 @@ const System = {
       .catch(() => null);
   },
   /**
+   * Reads local whisper.cpp paths. The endpoint only returns these paths to
+   * an authenticated administrator (or a single-user local instance).
+   */
+  localWhisperConfig: async function () {
+    return await fetch(`${API_BASE}/system/local-whisper-config`, {
+      headers: baseHeaders(),
+      cache: "no-cache",
+    })
+      .then((res) => {
+        if (!res.ok) return null;
+        return res.json();
+      })
+      .catch(() => null);
+  },
+  /**
+   * Reads local llama.cpp executable and GGUF paths. These are returned only
+   * to an authenticated administrator (or a single-user local instance).
+   */
+  localLlamaCppConfig: async function () {
+    return await fetch(`${API_BASE}/system/local-llama-config`, {
+      headers: baseHeaders(),
+      cache: "no-cache",
+    })
+      .then((res) => {
+        if (!res.ok) return null;
+        return res.json();
+      })
+      .catch(() => null);
+  },
+  /**
    * Without a folderName, returns the folder shells for the picker.
    * With one, returns that folder's documents.
    * @param {string|null} folderName

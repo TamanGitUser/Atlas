@@ -1,6 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { execSync, spawn } = require("child_process");
+const { execSync, spawn, spawnSync } = require("child_process");
 const { patchShellEnvironmentPath } = require("../../shell");
 /**
  * Custom FFMPEG wrapper class for audio file conversion.
@@ -34,6 +34,15 @@ class FFMPEGWrapper {
     if (this._ffmpegPath) return this._ffmpegPath;
     await patchShellEnvironmentPath();
 
+    const configuredPath = String(process.env.FFMPEG_PATH || "").trim();
+    if (configuredPath) {
+      if (!this.isValidFFMPEG(configuredPath))
+        throw new Error("Configured FFMPEG_PATH is not a valid ffmpeg executable.");
+      this.log(`Using configured FFMPEG binary at ${configuredPath}`);
+      this._ffmpegPath = configuredPath;
+      return this._ffmpegPath;
+    }
+
     try {
       const which = process.platform === "win32" ? "where" : "which";
       const result = execSync(`${which} ffmpeg`, { encoding: "utf8" }).trim();
@@ -60,13 +69,14 @@ class FFMPEGWrapper {
    * @returns {boolean}
    */
   isValidFFMPEG(pathToTest) {
-    try {
-      if (!pathToTest || !fs.existsSync(pathToTest)) return false;
-      execSync(`"${pathToTest}" -version`, { encoding: "utf8", stdio: "pipe" });
-      return true;
-    } catch {
-      return false;
-    }
+    if (!pathToTest || !fs.existsSync(pathToTest)) return false;
+    const result = spawnSync(pathToTest, ["-version"], {
+      encoding: "utf8",
+      windowsHide: true,
+      stdio: "pipe",
+      shell: false,
+    });
+    return !result.error && result.status === 0;
   }
 
   /**

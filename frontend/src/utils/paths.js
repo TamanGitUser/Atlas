@@ -55,10 +55,10 @@ export default {
     },
   },
   github: () => {
-    return "https://github.com/Mintplex-Labs/anything-llm";
+    return "https://github.com/TamanGitUser/Atlas";
   },
   discussions: () => {
-    return "https://github.com/Mintplex-Labs/anything-llm/discussions";
+    return "https://github.com/TamanGitUser/Atlas/discussions";
   },
   docs: (path = "") => {
     return `https://docs.anythingllm.com${path}`;

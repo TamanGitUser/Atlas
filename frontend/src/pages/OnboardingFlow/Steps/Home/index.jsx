@@ -3,8 +3,6 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import useRedirectToHomeOnOnboardingComplete from "@/hooks/useOnboardingComplete";
 import { OnboardingLogoSVG } from "./components/OnboardingLogoSVG";
-import Wordmark from "./wordmark.svg";
-import WordmarkLight from "./wordmark-light.svg";
 
 export default function OnboardingHome() {
   const navigate = useNavigate();
@@ -12,7 +10,7 @@ export default function OnboardingHome() {
   const { t } = useTranslation();
 
   return (
-    <div className="relative w-screen h-screen flex flex-col overflow-hidden bg-zinc-950 light:bg-slate-50">
+    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 light:bg-slate-50">
       {/* Dark mode background gradient */}
       <div
         className="absolute inset-0 light:hidden"
@@ -30,36 +28,23 @@ export default function OnboardingHome() {
         }}
       />
 
-      <div className="relative z-10 flex justify-center pt-[58px]">
-        <img
-          src={Wordmark}
-          alt="AnythingLLM"
-          className="h-[28px] w-auto light:hidden"
-        />
-        <img
-          src={WordmarkLight}
-          alt="AnythingLLM"
-          className="hidden h-[28px] w-auto light:block"
-        />
-      </div>
-
-      <div className="relative z-10 flex-1 flex flex-col items-center justify-center -mt-8">
-        <div className="absolute flex items-center justify-center w-full px-4 md:px-0 md:max-w-[852px] md:w-[56%]">
+      <main className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center gap-7 px-6 py-10 text-center">
+        <div className="w-full max-w-[360px]">
           <OnboardingLogoSVG />
         </div>
 
-        <h1 className="relative font-medium text-white light:text-slate-700 text-[64px] md:text-[96px] lg:text-[160px] leading-none tracking-[-0.06em] select-none">
+        <h1 className="font-medium leading-none tracking-[-0.06em] text-white light:text-slate-700 text-[56px] md:text-[88px] lg:text-[112px] select-none">
           {t("onboarding.home.welcome")}
         </h1>
 
         <button
           type="button"
           onClick={() => navigate(paths.onboarding.llmPreference())}
-          className="relative border-none z-10 h-[36px] w-[300px] py-2.5 px-5 rounded-lg bg-slate-50 hover:bg-slate-300 font-medium text-sm mt-[42px] text-zinc-900 light:text-white light:bg-slate-900 light:hover:bg-slate-800 text-center flex justify-center items-center transition-colors duration-200"
+          className="z-10 mt-3 flex h-[36px] w-[300px] items-center justify-center rounded-lg border-none bg-slate-50 px-5 py-2.5 text-center text-sm font-medium text-zinc-900 transition-colors duration-200 hover:bg-slate-300 light:bg-slate-900 light:text-white light:hover:bg-slate-800"
         >
           {t("onboarding.home.getStarted")}
         </button>
-      </div>
+      </main>
     </div>
   );
 }

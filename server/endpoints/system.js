@@ -636,6 +636,49 @@ function systemEndpoints(app) {
     }
   );
 
+  app.get(
+    "/system/local-whisper-config",
+    [validatedRequest, flexUserRoleValid([ROLES.admin])],
+    async (_request, response) => {
+      try {
+        // Local executable and model paths are private host configuration.
+        // flexUserRoleValid allows single-user mode and admins only in multi-user mode.
+
+        return response.status(200).json({
+          executable: process.env.STT_WHISPER_CPP_EXECUTABLE || "",
+          modelPath: process.env.STT_WHISPER_CPP_MODEL_PATH || "",
+          language: process.env.STT_WHISPER_CPP_LANGUAGE || "auto",
+          ffmpegPath: process.env.FFMPEG_PATH || "",
+        });
+      } catch (error) {
+        console.error("Failed to read local Whisper configuration:", error);
+        return response.sendStatus(500).end();
+      }
+    }
+  );
+
+  app.get(
+    "/system/local-llama-config",
+    [validatedRequest, flexUserRoleValid([ROLES.admin])],
+    async (_request, response) => {
+      try {
+        // These paths point to executable code and files on the host machine.
+        // flexUserRoleValid allows single-user mode and admins only in multi-user mode.
+
+        return response.status(200).json({
+          executable: process.env.LLAMA_CPP_EXECUTABLE || "",
+          modelPath: process.env.LLAMA_CPP_MODEL_PATH || "",
+          contextSize: process.env.LLAMA_CPP_CONTEXT_SIZE || "4096",
+          gpuLayers: process.env.LLAMA_CPP_GPU_LAYERS || "0",
+          threads: process.env.LLAMA_CPP_THREADS || "",
+        });
+      } catch (error) {
+        console.error("Failed to read local llama.cpp configuration:", error);
+        return response.sendStatus(500).end();
+      }
+    }
+  );
+
   app.post(
     "/system/update-password",
     [validatedRequest],

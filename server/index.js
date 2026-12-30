@@ -1,6 +1,9 @@
-process.env.NODE_ENV === "development"
-  ? require("dotenv").config({ path: `.env.${process.env.NODE_ENV}` })
-  : require("dotenv").config();
+const atlasEnvPath =
+  process.env.ATLAS_ENV_PATH ||
+  (process.env.NODE_ENV === "development"
+    ? `.env.${process.env.NODE_ENV}`
+    : undefined);
+require("dotenv").config(atlasEnvPath ? { path: atlasEnvPath } : {});
 
 require("./utils/logger")();
 require("./utils/boot/patchSdkTimeouts")();

@@ -28,7 +28,7 @@ class LemonadeSTT {
   /**
    * Transcribes an audio buffer to text using the Lemonade STT service.
    * Whisper backends behind Lemonade reject webm/opus, so any non-wav input
-   * is converted to 16kHz mono WAV via the collector before being forwarded.
+   * is converted to 16kHz mono WAV with FFmpeg before being forwarded.
    * @param {Buffer} audioBuffer - The audio buffer to be transcribed.
    * @param {string} filename - Original filename, used to hint the audio container/codec to the service.
    * @returns {Promise<string>} The transcribed text.

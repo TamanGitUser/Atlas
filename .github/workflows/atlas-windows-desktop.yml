@@ -1,0 +1,157 @@
+name: Atlas Windows desktop build
+
+on:
+  push:
+    branches:
+      - "atlas/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-desktop-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  windows-installer:
+    name: Build Atlas Windows installer
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Yarn Classic
+        run: npm install --global yarn@1.22.22
+
+      - name: Install and build frontend
+        working-directory: frontend
+        env:
+          VITE_API_BASE: /api
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm run build
+
+      - name: Prepare production frontend
+        shell: pwsh
+        run: |
+          if (Test-Path server/public) {
+            Remove-Item server/public -Recurse -Force
+          }
+          New-Item -ItemType Directory -Force server/public | Out-Null
+          Copy-Item frontend/dist/* server/public -Recurse -Force
+
+      - name: Install server dependencies and generate Prisma client
+        working-directory: server
+        run: |
+          yarn install --production --network-timeout 100000
+          yarn prisma generate
+
+      - name: Verify SQLite migration dependency
+        working-directory: server
+        run: node -e "require('better-sqlite3'); console.log('better-sqlite3 is available to database migrations.')"
+
+      - name: Install collector dependencies
+        working-directory: collector
+        env:
+          PUPPETEER_DOWNLOAD_BASE_URL: https://storage.googleapis.com/chrome-for-testing-public
+          PUPPETEER_CACHE_DIR: ${{ github.workspace }}/collector/puppeteer-cache
+        run: yarn install --production --network-timeout 100000
+
+      - name: Stage production services for packaging
+        shell: pwsh
+        run: |
+          $serverStage = Join-Path $PWD "desktop/staging/server"
+          $collectorStage = Join-Path $PWD "desktop/staging/collector"
+          New-Item -ItemType Directory -Force $serverStage, $collectorStage | Out-Null
+          robocopy server $serverStage /E /R:2 /W:2 /XD .git __tests__ /XF .env .env.*
+          $serverCopyCode = $LASTEXITCODE
+          if ($serverCopyCode -ge 8) { throw "Server staging failed: robocopy exit code $serverCopyCode." }
+
+          robocopy collector $collectorStage /E /R:2 /W:2 /XD .git __tests__ /XF .env .env.*
+          $collectorCopyCode = $LASTEXITCODE
+          if ($collectorCopyCode -ge 8) { throw "Collector staging failed: robocopy exit code $collectorCopyCode." }
+
+          if (-not (Test-Path (Join-Path $serverStage "node_modules/better-sqlite3"))) {
+            throw "better-sqlite3 was not staged with the server production dependencies."
+          }
+
+          # Robocopy uses exit codes 1-7 for successful copies with differences.
+          # Explicitly return success so PowerShell does not propagate those codes to Actions.
+          exit 0
+
+      - name: Generate Atlas Windows icon
+        run: node desktop/scripts/create-icon.cjs
+
+      - name: Bundle matching Node.js runtime
+        shell: pwsh
+        run: |
+          $nodeVersion = node -p "process.version"
+          $runtimeDir = Join-Path $PWD "desktop/runtime"
+          $extractDir = Join-Path $runtimeDir "extract"
+          New-Item -ItemType Directory -Force $extractDir | Out-Null
+          $archive = Join-Path $runtimeDir "node-runtime.zip"
+          $archiveUrl = "https://nodejs.org/dist/$nodeVersion/node-$nodeVersion-win-x64.zip"
+          Invoke-WebRequest -Uri $archiveUrl -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $extractDir -Force
+          $nodeFolder = Get-ChildItem $extractDir -Directory | Select-Object -First 1
+          Copy-Item (Join-Path $nodeFolder.FullName "node.exe") (Join-Path $runtimeDir "node.exe") -Force
+          Copy-Item (Join-Path $nodeFolder.FullName "LICENSE") (Join-Path $runtimeDir "Node-LICENSE.txt") -Force
+          $nodeLicenseDir = Join-Path $runtimeDir "Node-LICENSES"
+          New-Item -ItemType Directory -Force $nodeLicenseDir | Out-Null
+          if (Test-Path (Join-Path $nodeFolder.FullName "LICENSES")) {
+            Copy-Item (Join-Path $nodeFolder.FullName "LICENSES/*") $nodeLicenseDir -Recurse -Force
+          }
+          Remove-Item $extractDir -Recurse -Force
+          Remove-Item $archive -Force
+
+      - name: Install desktop packaging dependencies
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Check desktop JavaScript syntax
+        run: |
+          node --check desktop/main.cjs
+          node --check desktop/preload.cjs
+
+      - name: Build NSIS installer
+        working-directory: desktop
+        run: npm run dist:win
+
+      - name: Smoke-test packaged SQLite migrations
+        shell: pwsh
+        run: |
+          $server = Join-Path $PWD "desktop/release/win-unpacked/resources/services/server"
+          $node = Join-Path $PWD "desktop/runtime/node.exe"
+          $testDb = Join-Path $env:RUNNER_TEMP "atlas-migration-smoke-test.db"
+          $sqliteModule = Join-Path $server "node_modules/better-sqlite3"
+          if (-not (Test-Path (Join-Path $sqliteModule "package.json"))) {
+            throw "Packaged server is missing node_modules/better-sqlite3. Expected: $sqliteModule"
+          }
+          if (Test-Path $testDb) { Remove-Item $testDb -Force }
+          Push-Location $server
+          try {
+            & $node -e "require('better-sqlite3'); console.log('Packaged better-sqlite3 native module loaded successfully.')"
+            if ($LASTEXITCODE -ne 0) { throw "Packaged better-sqlite3 could not be loaded." }
+
+            & $node "prisma/migrate.js" $testDb "prisma/migrations"
+            if ($LASTEXITCODE -ne 0) { throw "Packaged database migrations failed with exit code $LASTEXITCODE." }
+          }
+          finally {
+            Pop-Location
+            if (Test-Path $testDb) { Remove-Item $testDb -Force }
+          }
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Atlas-Windows-Installer
+          path: desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 14

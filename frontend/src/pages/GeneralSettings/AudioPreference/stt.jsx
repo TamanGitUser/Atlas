@@ -1,11 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import System from "@/models/system";
 import showToast from "@/utils/toast";
 import LLMItem from "@/components/LLMSelection/LLMItem";
 import CTAButton from "@/components/lib/CTAButton";
 import OpenAiLogo from "@/media/llmprovider/openai.png";
 import DeepgramLogo from "@/media/ttsproviders/deepgram.png";
-import AnythingLLMIcon from "@/media/logo/anything-llm-icon.png";
+import AtlasLogo from "@/media/logo/atlas-mountain.svg";
 import LemonadeLogo from "@/media/llmprovider/lemonade.png";
 import GenericOpenAiLogo from "@/media/llmprovider/generic-openai.png";
 import GroqLogo from "@/media/llmprovider/groq.png";
@@ -22,9 +22,16 @@ const PROVIDERS = [
   {
     name: "System native",
     value: "native",
-    logo: AnythingLLMIcon,
+    logo: AtlasLogo,
     options: (settings) => <BrowserNative settings={settings} />,
     description: "Uses your browser's built in STT service if supported.",
+  },
+  {
+    name: "Whisper.cpp (Local)",
+    value: "whisper.cpp",
+    logo: AtlasLogo,
+    description:
+      "Run a local whisper.cpp executable with an existing model file on the Atlas host.",
   },
   {
     name: "OpenAI",
@@ -65,21 +72,38 @@ const PROVIDERS = [
 ];
 
 export default function SpeechToTextProvider({ settings }) {
+  const formRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(
     settings?.SpeechToTextProvider || "native"
   );
+  const [whisperCppConfig, setWhisperCppConfig] = useState(null);
+  const [canEditWhisperCppPaths, setCanEditWhisperCppPaths] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    System.localWhisperConfig().then((config) => {
+      if (!active) return;
+      if (config) {
+        setWhisperCppConfig(config);
+        setCanEditWhisperCppPaths(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const form = e.target;
+    const formData = new FormData(formRef.current);
     const data = { SpeechToTextProvider: selectedProvider };
-    const formData = new FormData(form);
 
-    for (var [key, value] of formData.entries()) data[key] = value;
-    const { error } = await System.updateSystem(data);
+    for (const [key, value] of formData.entries()) data[key] = value;
+
     setSaving(true);
+    const { error } = await System.updateSystem(data);
 
     if (error) {
       showToast(`Failed to save preferences: ${error}`, "error");
@@ -100,7 +124,11 @@ export default function SpeechToTextProvider({ settings }) {
   );
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-full">
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      className="flex w-full"
+    >
       <div className="flex flex-col w-full px-1 md:pl-6 md:pr-[50px] md:py-6 py-16">
         <div className="w-full flex flex-col gap-y-1 pb-6 border-white light:border-theme-sidebar-border border-b-2 border-opacity-10">
           <div className="flex gap-x-4 items-center">
@@ -109,16 +137,18 @@ export default function SpeechToTextProvider({ settings }) {
             </p>
           </div>
           <p className="text-xs leading-[18px] font-base text-white text-opacity-60">
-            Here you can specify what kind of text-to-speech and speech-to-text
-            providers you would want to use in your AnythingLLM experience. By
-            default, we use the browser's built in support for these services,
-            but you may want to use others.
+            Select how Atlas transcribes microphone input. Local Whisper.cpp
+            uses files already on the host machine and does not copy model
+            weights.
           </p>
         </div>
         <div className="w-full justify-end flex">
           {hasChanges && (
             <CTAButton
-              onClick={() => handleSubmit()}
+              onClick={(event) => {
+                event.preventDefault();
+                formRef.current?.requestSubmit();
+              }}
               className="mt-3 mr-0 -mb-14 z-10"
             >
               {saving ? "Saving..." : "Save changes"}
@@ -153,8 +183,191 @@ export default function SpeechToTextProvider({ settings }) {
           {selectedProvider &&
             PROVIDERS.find(
               (provider) => provider.value === selectedProvider
-            )?.options(settings)}
+            )?.options?.(settings)}
         </div>
+        {selectedProvider === "whisper.cpp" && (
+          <div className="mt-6 pt-6 border-t border-white/10 flex flex-col gap-y-4">
+            <div>
+              <p className="text-base font-bold text-white">
+                Local Whisper.cpp configuration
+              </p>
+              <p className="text-xs leading-[18px] text-white/60 mt-1 max-w-2xl">
+                Configure the executable and model file on the machine running
+                the Atlas server. Atlas passes the existing model path directly
+                to whisper-cli; model files are never copied.
+              </p>
+            </div>
+            <div className="flex flex-col w-full max-w-2xl gap-y-4">
+              <div>
+                <label className="text-white text-sm font-semibold block mb-2">
+                  Whisper.cpp executable
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    name="STTWhisperCppExecutable"
+                    value={whisperCppConfig?.executable || ""}
+                    placeholder="C:/tools/whisper.cpp/whisper-cli.exe"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={!canEditWhisperCppPaths}
+                    onChange={(event) => {
+                      setWhisperCppConfig((current) => ({ ...current, executable: event.target.value }));
+                      setHasChanges(true);
+                    }}
+                    className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+                  />
+                  {window.atlasDesktop?.selectFile && (
+                    <button
+                      type="button"
+                      disabled={!canEditWhisperCppPaths}
+                      onClick={async () => {
+                        const selected = await window.atlasDesktop.selectFile("whisper-executable");
+                        if (selected) {
+                          setWhisperCppConfig((current) => ({ ...current, executable: selected }));
+                          setHasChanges(true);
+                        }
+                      }}
+                      className="px-4 py-2 rounded-lg bg-theme-settings-input-bg text-theme-text-primary text-sm hover:bg-white/10 disabled:opacity-50"
+                    >
+                      Browse
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div>
+                <label className="text-white text-sm font-semibold block mb-2">
+                  Whisper model file
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    name="STTWhisperCppModelPath"
+                    value={whisperCppConfig?.modelPath || ""}
+                    placeholder="C:/models/ggml-base.bin"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={!canEditWhisperCppPaths}
+                    onChange={(event) => {
+                      setWhisperCppConfig((current) => ({ ...current, modelPath: event.target.value }));
+                      setHasChanges(true);
+                    }}
+                    className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+                  />
+                  {window.atlasDesktop?.selectFile && (
+                    <button
+                      type="button"
+                      disabled={!canEditWhisperCppPaths}
+                      onClick={async () => {
+                        const selected = await window.atlasDesktop.selectFile("whisper-model");
+                        if (selected) {
+                          setWhisperCppConfig((current) => ({ ...current, modelPath: selected }));
+                          setHasChanges(true);
+                        }
+                      }}
+                      className="px-4 py-2 rounded-lg bg-theme-settings-input-bg text-theme-text-primary text-sm hover:bg-white/10 disabled:opacity-50"
+                    >
+                      Browse
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div>
+                <label className="text-white text-sm font-semibold block mb-2">
+                  Spoken language
+                </label>
+                <select
+                  name="STTWhisperCppLanguage"
+                  value={whisperCppConfig?.language || "auto"}
+                  disabled={!canEditWhisperCppPaths}
+                  onChange={(event) => {
+                    setWhisperCppConfig((current) => ({ ...current, language: event.target.value }));
+                    setHasChanges(true);
+                  }}
+                  className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none block w-full max-w-2xl p-2.5 disabled:opacity-50"
+                >
+                  <option value="auto">Auto-detect</option>
+                  <option value="en">English</option>
+                  <option value="de">German</option>
+                  <option value="fa">Persian (Farsi)</option>
+                  <option value="ar">Arabic</option>
+                  <option value="fr">French</option>
+                  <option value="es">Spanish</option>
+                  <option value="it">Italian</option>
+                  <option value="pt">Portuguese</option>
+                  <option value="ru">Russian</option>
+                  <option value="zh">Chinese</option>
+                  <option value="ja">Japanese</option>
+                  <option value="ko">Korean</option>
+                  <option value="tr">Turkish</option>
+                  <option value="hi">Hindi</option>
+                  <option value="ur">Urdu</option>
+                  <option value="nl">Dutch</option>
+                  <option value="pl">Polish</option>
+                  <option value="uk">Ukrainian</option>
+                  <option value="sv">Swedish</option>
+                  <option value="da">Danish</option>
+                  <option value="fi">Finnish</option>
+                  <option value="el">Greek</option>
+                  <option value="he">Hebrew</option>
+                  <option value="id">Indonesian</option>
+                  <option value="th">Thai</option>
+                  <option value="vi">Vietnamese</option>
+                </select>
+                <p className="text-xs leading-[18px] text-white/50 mt-2 max-w-2xl">
+                  Select the language you will speak. Explicit selection avoids short-clip language-detection mistakes. Use a multilingual model such as ggml-base.bin for languages other than English.
+                </p>
+              </div>
+              <div>
+                <label className="text-white text-sm font-semibold block mb-2">
+                  FFmpeg executable (optional)
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    name="FfmpegExecutable"
+                    value={whisperCppConfig?.ffmpegPath || ""}
+                    placeholder="Leave blank to use ffmpeg from PATH"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={!canEditWhisperCppPaths}
+                    onChange={(event) => {
+                      setWhisperCppConfig((current) => ({ ...current, ffmpegPath: event.target.value }));
+                      setHasChanges(true);
+                    }}
+                    className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50"
+                  />
+                  {window.atlasDesktop?.selectFile && (
+                    <button
+                      type="button"
+                      disabled={!canEditWhisperCppPaths}
+                      onClick={async () => {
+                        const selected = await window.atlasDesktop.selectFile("ffmpeg-executable");
+                        if (selected) {
+                          setWhisperCppConfig((current) => ({ ...current, ffmpegPath: selected }));
+                          setHasChanges(true);
+                        }
+                      }}
+                      className="px-4 py-2 rounded-lg bg-theme-settings-input-bg text-theme-text-primary text-sm hover:bg-white/10 disabled:opacity-50"
+                    >
+                      Browse
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs leading-[18px] text-white/50 mt-2 max-w-2xl">
+                  FFmpeg is required to convert browser recordings to WAV. Leave this blank when ffmpeg.exe is already available in your Windows PATH.
+                </p>
+              </div>
+            </div>
+            {!canEditWhisperCppPaths && (
+              <p className="text-xs text-white/60 max-w-2xl">
+                Only a local single-user instance or a multi-user administrator
+                can view or change these machine paths. Ask the Atlas
+                administrator to configure them.
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </form>
   );

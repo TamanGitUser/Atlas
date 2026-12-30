@@ -1,0 +1,57 @@
+name: Atlas frontend validation
+
+on:
+  push:
+    branches:
+      - "atlas/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-ci-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-build:
+    name: Build Atlas frontend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+      - name: Build frontend
+        working-directory: frontend
+        env:
+          VITE_API_BASE: /api
+        run: npm run build
+      - name: Check server JavaScript syntax
+        run: |
+          node --check server/utils/SpeechToText/helpers.js
+          node --check server/utils/SpeechToText/whisperCpp/index.js
+          node --check server/utils/SpeechToText/index.js
+          node --check server/models/systemSettings.js
+          node --check server/utils/helpers/updateENV.js
+          node --check server/utils/permissions/settingsAccess.js
+          node --check server/utils/AiProviders/llamaCpp/runtime.js
+          node --check server/utils/AiProviders/llamaCpp/index.js
+          node --check server/utils/helpers/index.js
+          node --check server/endpoints/system.js
+          node --check server/utils/boot/index.js
+          node --check server/utils/boot/MetaGenerator.js
+          node --check server/prisma/seed.js
+          node --check collector/index.js
+          node --check collector/utils/constants.js
+          node --check collector/utils/files/index.js
+          node --check collector/utils/WhisperProviders/ffmpeg/index.js
+          node --check desktop/main.cjs
+          node --check desktop/preload.cjs
+          node --check desktop/scripts/create-icon.cjs

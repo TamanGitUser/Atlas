@@ -1,25 +1,25 @@
 import { useEffect, useRef } from "react";
 
-const RMS_THRESHOLD = 0.02; // 0..1 — RMS volume below which we treat the mic as silent.
+const RMS_THRESHOLD = 0.008; // More sensitive to quiet speech and low-gain microphones.
 const FFT_SIZE = 2048;
 
 /**
  * Watches a MediaStream's amplitude via the Web Audio API and fires
- * `onSilence` after `silenceMs` of mic input below the RMS threshold —
- * but only once speech has been detected, so the timer never fires
- * before the user has actually spoken.
+ * onSilence after sustained silence, but only after speech is detected.
  *
- * Pass `stream = null` to disable detection (e.g., when not listening).
- * @param {MediaStream | null} stream - Active mic stream, or null to disable
+ * @param {MediaStream | null} stream
  * @param {Object} options
- * @param {() => void} options.onSilence - Called when sustained silence is detected
- * @param {number} options.silenceMs - Milliseconds of continuous silence before firing
+ * @param {() => void} options.onSilence
+ * @param {number} options.silenceMs
+ * @param {(level:number)=>void} [options.onLevel]
  */
-export default function useSilenceDetector(stream, { onSilence, silenceMs }) {
+export default function useSilenceDetector(stream, { onSilence, silenceMs, onLevel }) {
   const onSilenceRef = useRef(onSilence);
+  const onLevelRef = useRef(onLevel);
   useEffect(() => {
     onSilenceRef.current = onSilence;
-  }, [onSilence]);
+    onLevelRef.current = onLevel;
+  }, [onSilence, onLevel]);
 
   useEffect(() => {
     if (!stream) return;
@@ -46,6 +46,7 @@ export default function useSilenceDetector(stream, { onSilence, silenceMs }) {
       }
       const rms = Math.sqrt(sumSquares / buffer.length);
 
+      onLevelRef.current?.(Math.min(1, rms / 0.12));
       if (rms > RMS_THRESHOLD) {
         hasSpoken = true;
         if (silenceTimer) {

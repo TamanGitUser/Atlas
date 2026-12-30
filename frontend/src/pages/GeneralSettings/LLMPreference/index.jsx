@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Sidebar from "@/components/SettingsSidebar";
 import { isMobile } from "react-device-detect";
 import System from "@/models/system";
 import showToast from "@/utils/toast";
-import AnythingLLMIcon from "@/media/logo/anything-llm-icon.png";
+import AtlasLogo from "@/media/logo/atlas-mountain.svg";
 import OpenAiLogo from "@/media/llmprovider/openai.png";
 import GenericOpenAiLogo from "@/media/llmprovider/generic-openai.png";
 import AzureOpenAiLogo from "@/media/llmprovider/azure.png";
@@ -64,6 +64,7 @@ import OpenRouterOptions from "@/components/LLMSelection/OpenRouterOptions";
 import GroqAiOptions from "@/components/LLMSelection/GroqAiOptions";
 import CohereAiOptions from "@/components/LLMSelection/CohereAiOptions";
 import KoboldCPPOptions from "@/components/LLMSelection/KoboldCPPOptions";
+import LlamaCppOptions from "@/components/LLMSelection/LlamaCppOptions";
 import TextGenWebUIOptions from "@/components/LLMSelection/TextGenWebUIOptions";
 import LiteLLMOptions from "@/components/LLMSelection/LiteLLMOptions";
 import AWSBedrockLLMOptions from "@/components/LLMSelection/AwsBedrockLLMOptions";
@@ -93,7 +94,7 @@ import ProviderSearchMenu from "@/components/lib/ProviderSearchMenu";
 export const MODEL_ROUTER_PROVIDER = {
   name: "Model Router",
   value: "anythingllm-router",
-  logo: AnythingLLMIcon,
+  logo: AtlasLogo,
   options: (settings) => <ModelRouterOptions settings={settings} />,
   description:
     "Route messages to different LLM providers based on rules you define.",
@@ -255,6 +256,15 @@ export const AVAILABLE_LLM_PROVIDERS = [
     options: (settings) => <KoboldCPPOptions settings={settings} />,
     description: "Run local LLMs using koboldcpp.",
     requiredConfig: ["KoboldCPPBasePath"],
+  },
+  {
+    name: "GGUF (llama.cpp)",
+    value: "llama.cpp",
+    logo: AtlasLogo,
+    options: (settings) => <LlamaCppOptions settings={settings} />,
+    description:
+      "Run a GGUF model directly from its existing file path using llama.cpp.",
+    requiredConfig: [],
   },
   {
     name: "Oobabooga Web UI",
@@ -451,17 +461,19 @@ export default function GeneralLLMPreference() {
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedLLM, setSelectedLLM] = useState(null);
+  const formRef = useRef(null);
   const { t } = useTranslation();
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    const form = e.target;
+    e?.preventDefault?.();
+    const form = formRef.current;
+    if (!form) return;
     const data = { LLMProvider: selectedLLM };
     const formData = new FormData(form);
 
     for (var [key, value] of formData.entries()) data[key] = value;
-    const { error } = await System.updateSystem(data);
     setSaving(true);
+    const { error } = await System.updateSystem(data);
 
     if (error) {
       showToast(`Failed to save LLM settings: ${error}`, "error");
@@ -521,7 +533,7 @@ export default function GeneralLLMPreference() {
           style={{ height: isMobile ? "100%" : "calc(100% - 32px)" }}
           className="relative md:ml-[2px] md:mr-[16px] md:my-[16px] md:rounded-[16px] bg-zinc-900 light:bg-white w-full h-full overflow-y-scroll p-4 md:p-0"
         >
-          <form onSubmit={handleSubmit} className="flex w-full">
+          <form ref={formRef} onSubmit={handleSubmit} className="flex w-full">
             <div className="flex flex-col w-full px-1 md:pl-6 md:pr-[50px] md:py-6 py-16">
               <div className="w-full flex flex-col gap-y-1 pb-6 border-white light:border-theme-sidebar-border border-b-2 border-opacity-10">
                 <div className="flex gap-x-4 items-center">
@@ -536,7 +548,10 @@ export default function GeneralLLMPreference() {
               <div className="w-full justify-end flex">
                 {hasChanges && (
                   <CTAButton
-                    onClick={() => handleSubmit()}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      formRef.current?.requestSubmit();
+                    }}
                     className="mt-3 mr-0 -mb-14 z-10"
                   >
                     {saving ? "Saving..." : "Save changes"}
@@ -552,7 +567,7 @@ export default function GeneralLLMPreference() {
                   selected={
                     selectedLLMObject ?? {
                       name: "None selected",
-                      logo: AnythingLLMIcon,
+                      logo: AtlasLogo,
                       description: "You need to select an LLM",
                     }
                   }

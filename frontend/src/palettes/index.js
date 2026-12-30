@@ -23,6 +23,19 @@ export const PALETTE_SEEDS = ["main", "accent"];
  */
 const BUILT_IN_PALETTES = {
   default: { name: "Default", main: "#71717a", accent: "#0ea5e9" },
+  atlas: {
+    name: "Atlas",
+    main: "#171923",
+    accent: "#8A7B96",
+    shades: {
+      "zinc-950": "12 14 20",
+      "zinc-925": "17 20 28",
+      "zinc-900": "24 28 38",
+      "zinc-800": "35 41 53",
+      "zinc-700": "52 60 74",
+      "zinc-600": "76 87 103",
+    },
+  },
   // Pure black page background with near-black surfaces, for OLED screens.
   "true-dark": {
     name: "True Dark",
@@ -146,7 +159,7 @@ export function resolvePalette({ choice, instance }) {
   const keys = listPalettes(instance).map(({ key }) => key);
   const instanceDefault = keys.includes(instance?.defaultPalette)
     ? instance.defaultPalette
-    : "default";
+    : "atlas";
   if (instance?.enforced) return instanceDefault;
   return keys.includes(choice) ? choice : instanceDefault;
 }

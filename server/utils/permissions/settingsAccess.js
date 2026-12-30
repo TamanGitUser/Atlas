@@ -59,7 +59,20 @@ const SYSTEM_SETTINGS_PERMISSIONS = Object.freeze([
 ]);
 
 /** Environment keys only an admin may change: they control sign in and telemetry. */
-const ADMIN_ONLY_ENV_KEYS = ["AuthToken", "JWTSecret", "DisableTelemetry"];
+const ADMIN_ONLY_ENV_KEYS = [
+  "AuthToken",
+  "JWTSecret",
+  "DisableTelemetry",
+  "FfmpegExecutable",
+  "STTWhisperCppExecutable",
+  "STTWhisperCppModelPath",
+  "STTWhisperCppLanguage",
+  "LlamaCppExecutable",
+  "LlamaCppModelPath",
+  "LlamaCppContextSize",
+  "LlamaCppGpuLayers",
+  "LlamaCppThreads",
+];
 
 /**
  * The permission that lets a user change an environment key through
