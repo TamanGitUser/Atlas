@@ -4,6 +4,9 @@ function getTTSProvider() {
     case "openai":
       const { OpenAiTTS } = require("./openAi");
       return new OpenAiTTS();
+    case "gemini":
+      const { GeminiTTS } = require("./gemini");
+      return new GeminiTTS();
     case "elevenlabs":
       const { ElevenLabsTTS } = require("./elevenLabs");
       return new ElevenLabsTTS();
