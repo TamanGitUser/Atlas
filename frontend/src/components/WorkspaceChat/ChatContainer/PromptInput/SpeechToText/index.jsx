@@ -88,7 +88,7 @@ export default function SpeechToText({ sendCommand }) {
       {isNative ? (
         <BrowserNativeSTT sendCommand={sendCommand} />
       ) : (
-        <ServerSTT sendCommand={sendCommand} />
+        <ServerSTT sendCommand={sendCommand} provider={provider} />
       )}
     </div>
   );
