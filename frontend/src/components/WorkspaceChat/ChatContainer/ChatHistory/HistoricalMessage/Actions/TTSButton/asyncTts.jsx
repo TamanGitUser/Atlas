@@ -14,13 +14,18 @@ export default function AsyncTTSMessage({ slug, chatId }) {
   const [autoPlay, setAutoPlay] = useState(true);
   const { t } = useTranslation();
 
-  function stopStream() {
+  function emitTtsEvent(name, extra = {}) {
+    window.dispatchEvent(new CustomEvent(name, { detail: { chatId, ...extra } }));
+  }
+
+  function stopStream(notify = true) {
     if (!streamRef.current) return;
     streamRef.current.controller.abort();
     streamRef.current.context.close();
     streamRef.current = null;
     setSpeaking(false);
     setLoading(false);
+    if (notify) emitTtsEvent("atlas:tts-ended", { interrupted: true });
   }
 
   function speakMessage() {
@@ -30,7 +35,7 @@ export default function AsyncTTSMessage({ slug, chatId }) {
       return;
     }
     if (audioSrc) {
-      playerRef.current.play();
+      playerRef.current.play().catch((error) => showToast(error.message, "error", { clear: true }));
       return;
     }
 
@@ -40,6 +45,7 @@ export default function AsyncTTSMessage({ slug, chatId }) {
       context: new AudioContext(),
     };
     streamRef.current = session;
+    session.context.resume().catch(() => {});
     setLoading(true);
     Workspace.ttsMessage(slug, chatId, session.controller.signal)
       .then(async (audio) => {
@@ -47,7 +53,7 @@ export default function AsyncTTSMessage({ slug, chatId }) {
         if (!audio)
           throw new Error("Failed to load or play TTS message response.");
         if (audio.url) {
-          stopStream();
+          stopStream(false);
           setAudioSrc(audio.url);
           return;
         }
@@ -61,6 +67,7 @@ export default function AsyncTTSMessage({ slug, chatId }) {
           onStart: () => {
             setLoading(false);
             setSpeaking(true);
+            emitTtsEvent("atlas:tts-started");
           },
         });
         if (streamRef.current !== session) return;
@@ -79,15 +86,33 @@ export default function AsyncTTSMessage({ slug, chatId }) {
       if (!playerRef?.current) return;
       playerRef.current.addEventListener("play", () => {
         setSpeaking(true);
+        emitTtsEvent("atlas:tts-started");
+      });
+
+      playerRef.current.addEventListener("ended", () => {
+        setSpeaking(false);
+        emitTtsEvent("atlas:tts-ended");
       });
 
       playerRef.current.addEventListener("pause", () => {
         playerRef.current.currentTime = 0;
         setSpeaking(false);
+        emitTtsEvent("atlas:tts-ended");
       });
     }
     setupPlayer();
-    return () => stopStream();
+    const interrupt = () => {
+      stopStream();
+      if (playerRef.current && !playerRef.current.paused) {
+        playerRef.current.pause();
+        playerRef.current.currentTime = 0;
+      }
+    };
+    window.addEventListener("atlas:tts-interrupt", interrupt);
+    return () => {
+      window.removeEventListener("atlas:tts-interrupt", interrupt);
+      stopStream(false);
+    };
   }, []);
 
   if (!chatId) return null;
