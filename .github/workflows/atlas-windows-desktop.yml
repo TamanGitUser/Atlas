@@ -33,6 +33,20 @@ jobs:
       - name: Set up Rust for the optional local TinyASR runtime
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Checkout the TinyASR source (code only)
+        uses: actions/checkout@v4
+        with:
+          repository: dkaraush/tinyasr
+          ref: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
+          path: server/tinyasr-vendor
+          filter: blob:none
+          sparse-checkout: |
+            src
+            Cargo.toml
+            README.md
+            LICENSE
+          sparse-checkout-cone-mode: true
+
       - name: Build the Windows TinyASR runtime
         shell: pwsh
         env:
@@ -41,6 +55,7 @@ jobs:
           cargo build --release --manifest-path server/tinyasr-cli/Cargo.toml
           New-Item -ItemType Directory -Force server/bin | Out-Null
           Copy-Item "$env:CARGO_TARGET_DIR/release/atlas-tinyasr.exe" server/bin/atlas-tinyasr.exe -Force
+          Remove-Item server/tinyasr-vendor -Recurse -Force
 
       - name: Install and build frontend
         working-directory: frontend
