@@ -260,6 +260,18 @@ const System = {
       .then((res) => res?.types)
       .catch(() => null);
   },
+  liveTranscriptionSocket: function () {
+    const headers = baseHeaders();
+    const authorization = headers.Authorization || headers.authorization || "";
+    const token = String(authorization).replace(/^Bearer\s+/i, "");
+    const url = new URL(fullApiUrl() + "/system/transcribe-live");
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(url.toString());
+    socket.addEventListener("open", () => {
+      socket.send(JSON.stringify({ type: "auth", token }));
+    }, { once: true });
+    return socket;
+  },
   geminiTTSVoices: async (search = "") => {
     return await fetch(`${API_BASE}/system/gemini-tts-voices?search=${encodeURIComponent(search)}`, { method: "GET", headers: baseHeaders(), cache: "no-cache" })
       .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || data.message || "Could not load Gemini voices."); return data; })
