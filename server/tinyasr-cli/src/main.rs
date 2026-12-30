@@ -1,6 +1,6 @@
-use std::{env, fs, process};
+use std::{env, fs, io::{self, Read, Write}, process};
 
-use tinyasr::{lid, Models, Transcription};
+use tinyasr::{lid, Event, Models, Options, Session, Transcription, Word};
 
 fn fail(message: impl AsRef<str>) -> ! {
     eprintln!("{}", message.as_ref());
@@ -62,6 +62,8 @@ fn json_escape(value: &str) -> String {
 }
 
 fn main() {
+    let stream_args: Vec<String> = env::args().collect();
+    if stream_args.iter().any(|v| v == "--stream") { stream_main(&stream_args); return; }
     let args: Vec<String> = env::args().collect();
     let audio_path = arg(&args, "--audio");
     let model_path = arg(&args, "--model");
