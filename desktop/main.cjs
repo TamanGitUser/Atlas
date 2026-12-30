@@ -1,5 +1,5 @@
 const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
-const { spawn } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
 const fsp = require("fs/promises");
@@ -15,6 +15,7 @@ const APP_NAME = "Atlas";
 let mainWindow = null;
 let serverProcess = null;
 let collectorProcess = null;
+let ollamaProcess = null;
 let logStream = null;
 let shuttingDown = false;
 
@@ -170,6 +171,87 @@ function startService(node, script, cwd, env, label) {
   return child;
 }
 
+async function isLocalOllamaReady() {
+  try {
+    const response = await fetch("http://127.0.0.1:11434/api/tags", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(1500),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+function findOllamaExecutable() {
+  const candidates = [
+    process.env.OLLAMA_EXECUTABLE,
+    process.env.LOCALAPPDATA &&
+      path.join(process.env.LOCALAPPDATA, "Programs", "Ollama", "ollama.exe"),
+    process.env.ProgramFiles &&
+      path.join(process.env.ProgramFiles, "Ollama", "ollama.exe"),
+    process.env["ProgramFiles(x86)"] &&
+      path.join(process.env["ProgramFiles(x86)"], "Ollama", "ollama.exe"),
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    if (path.isAbsolute(candidate) && fs.existsSync(candidate))
+      return path.normalize(candidate);
+  }
+
+  if (process.platform === "win32") {
+    const result = spawnSync("where.exe", ["ollama"], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 5000,
+    });
+    const fromPath = result.stdout?.split(/\r?\n/).find((line) => line.trim());
+    if (fromPath && fs.existsSync(fromPath.trim())) return fromPath.trim();
+  }
+  return null;
+}
+
+async function startOllamaIfAvailable() {
+  if (process.platform !== "win32") return;
+
+  if (await isLocalOllamaReady()) {
+    log("Ollama is already running.");
+    return;
+  }
+
+  const executable = findOllamaExecutable();
+  if (!executable) {
+    log("Ollama was not found on this computer; automatic startup was skipped.");
+    return;
+  }
+
+  log(`Starting local Ollama using ${executable}.`);
+  ollamaProcess = spawn(executable, ["serve"], {
+    cwd: path.dirname(executable),
+    env: { ...process.env, OLLAMA_HOST: "127.0.0.1:11434" },
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
+    shell: false,
+  });
+  attachProcessLogs(ollamaProcess, "Ollama");
+
+  const started = Date.now();
+  while (Date.now() - started < 20000) {
+    if (ollamaProcess.exitCode !== null) {
+      log(`Ollama exited before becoming ready (code ${ollamaProcess.exitCode}).`);
+      ollamaProcess = null;
+      return;
+    }
+    if (await isLocalOllamaReady()) {
+      log("Ollama API is ready.");
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+
+  log("Ollama did not become ready within 20 seconds. Atlas will continue starting; check the Ollama log entries.");
+}
+
 async function waitForHttp(url, child, label, timeoutMs = 180000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
@@ -210,6 +292,7 @@ async function bootLocalServices() {
   const dirs = serviceDirectories();
   const { env, logsDir } = await ensureUserEnvironment();
   await createLogStream(logsDir);
+  await startOllamaIfAvailable();
 
   for (const dir of [dirs.server, dirs.collector]) {
     if (!fs.existsSync(dir))
@@ -376,6 +459,7 @@ app.on("before-quit", (event) => {
   Promise.all([
     stopChild(serverProcess, "Atlas server"),
     stopChild(collectorProcess, "Atlas collector"),
+    stopChild(ollamaProcess, "Ollama"),
   ]).finally(() => {
     logStream?.end();
     app.quit();
