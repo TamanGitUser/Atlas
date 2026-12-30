@@ -121,6 +121,8 @@ export default function AsyncTTSMessage({ slug, chatId }) {
       <button
         onClick={speakMessage}
         data-auto-play-chat-id={chatId}
+        data-tts-loading={loading ? "true" : "false"}
+        data-tts-speaking={speaking ? "true" : "false"}
         data-tooltip-id="message-to-speech"
         data-tooltip-content={
           speaking
