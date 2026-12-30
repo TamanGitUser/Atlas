@@ -11,16 +11,14 @@ const SILENCE_INTERVAL = 3_200; // wait in seconds of silence before closing.
 
 /**
  * Browser-native speech-to-text using the Web Speech API.
- * Interim hypotheses are written into the prompt immediately and replaced as
- * recognition revises them. On stop, only the final transcript is retained.
+ * @param {Object} props - The component props
+ * @param {(textToAppend: string, autoSubmit: boolean) => void} props.sendCommand - The function to send the command
+ * @returns {React.ReactElement} The SpeechToText component
  */
 export default function BrowserNativeSTT({ sendCommand }) {
-  const baseTextRef = useRef("");
-  const latestTranscriptRef = useRef("");
-  const latestInterimRef = useRef("");
+  const previousTranscriptRef = useRef("");
   const {
     transcript,
-    interimTranscript,
     listening,
     resetTranscript,
     browserSupportsSpeechRecognition,
@@ -30,72 +28,57 @@ export default function BrowserNativeSTT({ sendCommand }) {
     clearTranscriptOnListen: true,
   });
 
-  // Keep the latest recognition state available to the stop handler.
-  latestTranscriptRef.current = transcript || "";
-  latestInterimRef.current = interimTranscript || "";
-
-  function composePrompt(includeInterim = true) {
-    const recognized = includeInterim
-      ? `${latestTranscriptRef.current}${latestInterimRef.current}`
-      : latestTranscriptRef.current;
-    const base = baseTextRef.current;
-    if (!recognized) return base;
-    return base ? `${base}${/\\s$/.test(base) ? "" : " "}${recognized}` : recognized;
-  }
-
   function startSTTSession() {
     if (!isMicrophoneAvailable) {
       alert(
-        "Atlas does not have access to the microphone. Please enable microphone access for this app."
+        "AnythingLLM does not have access to microphone. Please enable for this site to use this feature."
       );
       return;
     }
 
-    const prompt = document.getElementById("primary-prompt-input");
-    baseTextRef.current = prompt?.value || "";
-    latestTranscriptRef.current = "";
-    latestInterimRef.current = "";
     resetTranscript();
+    previousTranscriptRef.current = "";
     SpeechRecognition.startListening({
       continuous: browserSupportsContinuousListening,
-      interimResults: true,
       language: window?.navigator?.language ?? "en-US",
     });
   }
 
   function endSTTSession() {
     SpeechRecognition.stopListening();
-    // Commit the final result and discard any provisional words that the
-    // recognizer had not confirmed before the user stopped speaking.
-    sendCommand({ text: composePrompt(false), writeMode: "replace" });
 
+    // If auto submit is enabled, send an empty string to the chat window to submit the current transcript
+    // since every chunk of text should have been streamed to the chat window by now.
     if (Appearance.get("autoSubmitSttInput")) {
-      // The final prompt is already present in the input element; submit it.
       sendCommand({
-        text: composePrompt(false),
+        text: "",
         autoSubmit: true,
-        writeMode: "replace",
+        writeMode: "append",
       });
     }
 
     resetTranscript();
-    latestTranscriptRef.current = "";
-    latestInterimRef.current = "";
+    previousTranscriptRef.current = "";
     clearTimeout(timeout);
   }
 
   useEffect(() => {
-    if (!listening) return;
-    if (transcript?.length > 0 || interimTranscript?.length > 0) {
-      // Replace the provisional speech segment rather than appending each
-      // revision, so corrected interim words never appear twice.
-      sendCommand({ text: composePrompt(true), writeMode: "replace" });
+    if (transcript?.length > 0 && listening) {
+      const previousTranscript = previousTranscriptRef.current;
+      const newContent = transcript.slice(previousTranscript.length);
+
+      // Stream just the diff of the new content since transcript is an accumulating string.
+      // and not just the new content transcribed.
+      if (newContent.length > 0)
+        sendCommand({ text: newContent, writeMode: "append" });
+
+      previousTranscriptRef.current = transcript;
       clearTimeout(timeout);
       timeout = setTimeout(() => {
         endSTTSession();
       }, SILENCE_INTERVAL);
     }
-  }, [transcript, interimTranscript, listening]);
+  }, [transcript, listening]);
 
   if (!browserSupportsSpeechRecognition) return null;
   return (
