@@ -260,6 +260,11 @@ const System = {
       .then((res) => res?.types)
       .catch(() => null);
   },
+  geminiTTSVoices: async (search = "") => {
+    return await fetch(`${API_BASE}/system/gemini-tts-voices?search=${encodeURIComponent(search)}`, { method: "GET", headers: baseHeaders(), cache: "no-cache" })
+      .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || data.message || "Could not load Gemini voices."); return data; })
+      .catch((error) => ({ voices: [], error: error.message }));
+  },
   updateSystem: async (data) => {
     return await fetch(`${API_BASE}/system/update-env`, {
       method: "POST",
