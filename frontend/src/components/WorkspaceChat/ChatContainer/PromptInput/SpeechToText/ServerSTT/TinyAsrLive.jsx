@@ -124,6 +124,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
         ttsSpeaking: duringTts,
         ttsStarted: false,
         userSpoke: false,
+        hasTranscript: false,
         autoSubmitOnEnd: handsFreeRef.current || Appearance.get("autoSubmitSttInput"),
       };
       sessionRef.current = session;
@@ -181,17 +182,23 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
         }
 
         if (message.type === "transcript") {
+          if (message.text?.trim()) session.hasTranscript = true;
           sendCommand({ text: message.text || "", writeMode: "speech-update" });
           if (message.final) {
             session.final = true;
             sendCommand({ writeMode: "speech-end" });
-            if (session.userSpoke && session.autoSubmitOnEnd)
+            if (session.userSpoke && session.hasTranscript && session.autoSubmitOnEnd)
               sendCommand({ text: "", autoSubmit: true, writeMode: "append" });
             releaseAudio(session);
             sessionRef.current = null;
             setListening(false);
             setProcessing(false);
             socket.close();
+            if (handsFreeRef.current && !session.hasTranscript) {
+              setTimeout(() => {
+                if (handsFreeRef.current && !sessionRef.current) startListening(false);
+              }, 500);
+            }
           }
         }
       };
