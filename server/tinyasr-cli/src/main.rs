@@ -129,24 +129,39 @@ fn stream_main(args: &[String]) {
     let mut input = io::stdin();
     let mut initial_bytes = Vec::new();
 
-    if language.eq_ignore_ascii_case("auto") {
-        let mut buf = [0u8; 8192];
-        while initial_bytes.len() < 64000 {
-            let want = (64000 - initial_bytes.len()).min(buf.len());
-            let n = input.read(&mut buf[..want]).unwrap_or_else(|e| fail(format!("Could not read live audio: {e}")));
-            if n == 0 { break; }
-            initial_bytes.extend_from_slice(&buf[..n]);
-        }
-    }
-
     let selected_language = if language.eq_ignore_ascii_case("auto") {
         let lid_file = lid_path.unwrap_or_else(|| fail("Automatic language detection requires the TinyLID model file."));
         let mut detector = lid::Model::from_bytes(&fs::read(lid_file).unwrap_or_else(|e| fail(format!("Cannot read TinyLID model: {e}"))))
             .unwrap_or_else(|e| fail(format!("TinyLID model load failed: {e}")));
         detector.set_vad(&vad_bytes).unwrap_or_else(|e| fail(format!("TinyLID VAD setup failed: {e}")));
-        let first_audio = bytes_to_samples(&initial_bytes);
-        detector.detect(&first_audio, &models.langs()).map(|(lang, _)| lang)
-            .unwrap_or_else(|| fail("TinyLID could not detect a supported language. Select Persian, Sorani, or Kurmanji manually and retry."))
+        let supported_languages = models.langs();
+        let mut buf = [0u8; 8192];
+        let mut bytes_since_check = 0usize;
+
+        loop {
+            let n = input.read(&mut buf).unwrap_or_else(|e| fail(format!("Could not read live audio: {e}")));
+            if n == 0 {
+                fail("Live audio ended before TinyLID could detect a supported language.");
+            }
+            initial_bytes.extend_from_slice(&buf[..n]);
+            bytes_since_check += n;
+
+            // Keep the most recent 10 seconds so a pause before speaking does not break auto-detection.
+            if initial_bytes.len() > 320000 {
+                let excess = initial_bytes.len() - 320000;
+                let remove = (excess + 1) & !1;
+                initial_bytes.drain(..remove.min(initial_bytes.len()));
+            }
+
+            // Check every 500 ms after at least one second of audio.
+            if initial_bytes.len() >= 32000 && bytes_since_check >= 16000 {
+                bytes_since_check = 0;
+                let samples = bytes_to_samples(&initial_bytes);
+                if let Some((detected_language, _)) = detector.detect(&samples, &supported_languages) {
+                    break detected_language;
+                }
+            }
+        }
     } else {
         language.clone()
     };

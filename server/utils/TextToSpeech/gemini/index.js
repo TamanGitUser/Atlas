@@ -4,6 +4,8 @@ const SAMPLE_RATE = 24000;
 const DEFAULT_MODEL = "gemini-3.8-flash-tts";
 const DEFAULT_VOICE = "Alnilam";
 const SCOPES = ["https://www.googleapis.com/auth/cloud-platform"];
+let cachedAuth = null;
+let cachedAuthKey = "";
 
 class GeminiTTS {
   constructor() {
@@ -16,7 +18,18 @@ class GeminiTTS {
     if (!this.projectId) throw new Error("Gemini TTS requires a Google Cloud project ID. Configure it in Atlas > Settings > Audio.");
   }
 
-  async accessToken() { const options = { scopes: SCOPES, projectId: this.projectId }; if (this.credentialsPath) options.keyFile = this.credentialsPath; const token = await new GoogleAuth(options).getAccessToken(); if (!token) throw new Error("Google Cloud authentication did not return an access token."); return token; }
+  async accessToken() {
+    const cacheKey = this.projectId + "|" + (this.credentialsPath || process.env.GOOGLE_APPLICATION_CREDENTIALS || "adc");
+    if (!cachedAuth || cachedAuthKey !== cacheKey) {
+      const options = { scopes: SCOPES, projectId: this.projectId };
+      if (this.credentialsPath) options.keyFile = this.credentialsPath;
+      cachedAuth = new GoogleAuth(options);
+      cachedAuthKey = cacheKey;
+    }
+    const token = await cachedAuth.getAccessToken();
+    if (!token) throw new Error("Google Cloud authentication did not return an access token.");
+    return token;
+  }
   apiHost(location = this.location) { if (location === "eu") return "https://aiplatform.eu.rep.googleapis.com"; if (location === "us") return "https://aiplatform.us.rep.googleapis.com"; return "https://aiplatform.googleapis.com"; }
   get cacheKey() { return "gemini:" + this.model + ":" + this.location + ":" + this.voice; }
 
