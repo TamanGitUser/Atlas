@@ -122,6 +122,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
         ready: false,
         final: false,
         ttsSpeaking: duringTts,
+        ttsStarted: false,
         userSpoke: false,
         autoSubmitOnEnd: handsFreeRef.current || Appearance.get("autoSubmitSttInput"),
       };
@@ -235,10 +236,16 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
   useEffect(() => {
     const onTtsStarted = () => {
-      if (sessionRef.current) sessionRef.current.ttsSpeaking = true;
+      if (sessionRef.current) {
+        sessionRef.current.ttsSpeaking = true;
+        sessionRef.current.ttsStarted = true;
+      }
     };
     const onTtsEnded = () => {
-      if (sessionRef.current) sessionRef.current.ttsSpeaking = false;
+      if (sessionRef.current) {
+        sessionRef.current.ttsSpeaking = false;
+        sessionRef.current.ttsStarted = false;
+      }
     };
     const onAssistantComplete = (event) => {
       if (!handsFreeRef.current) return;
