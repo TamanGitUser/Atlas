@@ -257,7 +257,8 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
           if (!handsFreeRef.current) return;
           const button = document.querySelector('[data-auto-play-chat-id="' + chatId + '"]');
           if (button) {
-            button.click();
+            const alreadyPlaying = button.dataset.ttsLoading === "true" || button.dataset.ttsSpeaking === "true";
+            if (!alreadyPlaying) button.click();
             setTimeout(() => {
               const session = sessionRef.current;
               if (session && session.ttsSpeaking && !session.ttsStarted)
@@ -268,7 +269,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
           if (++attempts < 6) setTimeout(playResponse, 350);
           else if (sessionRef.current) sessionRef.current.ttsSpeaking = false;
         };
-        setTimeout(playResponse, 300);
+        setTimeout(playResponse, 1100);
       });
     };
     window.addEventListener("atlas:tts-started", onTtsStarted);
