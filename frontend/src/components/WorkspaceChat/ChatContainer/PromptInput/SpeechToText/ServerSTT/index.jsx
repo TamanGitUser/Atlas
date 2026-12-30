@@ -5,6 +5,7 @@ import System from "@/models/system";
 import showToast from "@/utils/toast";
 import MicButton from "../MicButton";
 import useSilenceDetector from "../useSilenceDetector";
+import TinyAsrLiveSTT from "./TinyAsrLive";
 
 const SILENCE_INTERVAL = 3_800; // Leave room for short pauses between words.
 const MIME_CANDIDATES = [
@@ -19,7 +20,8 @@ const MIME_CANDIDATES = [
  * @param {Object} props
  * @param {(command: Object) => void} props.sendCommand
  */
-export default function ServerSTT({ sendCommand }) {
+export default function ServerSTT({ sendCommand, provider }) {
+  if (provider === "tinyasr") return <TinyAsrLiveSTT sendCommand={sendCommand} />;
   const { t } = useTranslation();
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
