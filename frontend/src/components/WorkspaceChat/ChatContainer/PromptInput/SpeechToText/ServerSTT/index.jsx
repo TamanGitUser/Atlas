@@ -21,7 +21,14 @@ const MIME_CANDIDATES = [
  * @param {(command: Object) => void} props.sendCommand
  */
 export default function ServerSTT({ sendCommand, provider }) {
-  if (provider === "tinyasr") return <TinyAsrLiveSTT sendCommand={sendCommand} />;
+  return provider === "tinyasr" ? (
+    <TinyAsrLiveSTT sendCommand={sendCommand} />
+  ) : (
+    <BatchServerSTT sendCommand={sendCommand} />
+  );
+}
+
+function BatchServerSTT({ sendCommand }) {
   const { t } = useTranslation();
   const [listening, setListening] = useState(false);
   const [processing, setProcessing] = useState(false);
