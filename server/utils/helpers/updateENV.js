@@ -762,6 +762,13 @@ const KEY_MAPPING = {
     checks: [supportedTTSProvider],
   },
 
+  // Gemini TTS (Google Cloud Agent Platform)
+  TTSGeminiProjectId: { envKey: "TTS_GEMINI_PROJECT_ID", checks: [isNotEmpty] },
+  TTSGeminiCredentialsPath: { envKey: "TTS_GEMINI_CREDENTIALS_PATH", checks: [] },
+  TTSGeminiLocation: { envKey: "TTS_GEMINI_LOCATION", checks: [] },
+  TTSGeminiModel: { envKey: "TTS_GEMINI_MODEL", checks: [isNotEmpty] },
+  TTSGeminiVoiceModel: { envKey: "TTS_GEMINI_VOICE_MODEL", checks: [isNotEmpty] },
+
   // TTS OpenAI
   TTSOpenAIKey: {
     envKey: "TTS_OPEN_AI_KEY",
@@ -1279,6 +1286,7 @@ function supportedTTSProvider(input = "") {
     "piper_local",
     "generic-openai",
     "kokoro",
+    "gemini",
   ].includes(input);
   return validSelection ? null : `${input} is not a valid TTS provider.`;
 }
