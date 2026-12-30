@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CaretDown, ArrowsClockwise } from "@phosphor-icons/react";
 import useGetProviderModels, { DISABLED_PROVIDERS } from "@/hooks/useGetProvidersModels";
 import Workspace from "@/models/workspace";
 import System from "@/models/system";
 import showToast from "@/utils/toast";
+import { SAVE_LLM_SELECTOR_EVENT } from "../LLMSelector/action";
 
 const ROUTER_PROVIDER = "anythingllm-router";
 
@@ -21,30 +22,35 @@ export default function VoiceModelPicker({ workspace }) {
   const { defaultModels, customModels, loading, downloadedModels } =
     useGetProviderModels(provider);
 
-  useEffect(() => {
-    let active = true;
+  const loadSelection = useCallback(async () => {
     if (!slug) {
       setLoadingSettings(false);
       return;
     }
-    Promise.all([Workspace.bySlug(slug), System.keys()])
-      .then(([currentWorkspace, settings]) => {
-        if (!active) return;
-        const currentProvider =
-          currentWorkspace?.chatProvider || settings?.LLMProvider || null;
-        const currentModel =
-          currentWorkspace?.chatModel || settings?.LLMModel || "";
-        setProvider(currentProvider);
-        setSelectedModel(currentModel);
-      })
-      .catch((error) => {
-        console.error("Could not load voice model selection:", error);
-      })
-      .finally(() => {
-        if (active) setLoadingSettings(false);
-      });
-    return () => { active = false; };
+    setLoadingSettings(true);
+    try {
+      const [currentWorkspace, settings] = await Promise.all([
+        Workspace.bySlug(slug),
+        System.keys(),
+      ]);
+      const currentProvider =
+        currentWorkspace?.chatProvider || settings?.LLMProvider || null;
+      const currentModel =
+        currentWorkspace?.chatModel || settings?.LLMModel || "";
+      setProvider(currentProvider);
+      setSelectedModel(currentModel);
+    } catch (error) {
+      console.error("Could not load voice model selection:", error);
+    } finally {
+      setLoadingSettings(false);
+    }
   }, [slug]);
+
+  useEffect(() => {
+    loadSelection();
+    window.addEventListener(SAVE_LLM_SELECTOR_EVENT, loadSelection);
+    return () => window.removeEventListener(SAVE_LLM_SELECTOR_EVENT, loadSelection);
+  }, [loadSelection]);
 
   const options = useMemo(() => {
     const models = [
@@ -94,7 +100,7 @@ export default function VoiceModelPicker({ workspace }) {
       >
         {loading ? <option value={selectedModel}>Loading models…</option> : null}
         {!loading && options.length === 0 ? <option value="">No models found</option> : null}
-        {options.map((model) => (
+        {selectedModel && !options.some((model) => model.id === selectedModel) && (\n          <option value={selectedModel} key={selectedModel}>{selectedModel}</option>\n        )}\n        {options.map((model) => (
           <option key={model.id} value={model.id}>{model.name}</option>
         ))}
       </select>
