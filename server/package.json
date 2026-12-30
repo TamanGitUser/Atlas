@@ -97,7 +97,8 @@
     "weaviate-client": "3.9.0",
     "web-push": "^3.6.7",
     "winston": "^3.13.0",
-    "better-sqlite3": "13.2.0"
+    "better-sqlite3": "13.2.0",
+    "google-auth-library": "^10.5.0"
   },
   "resolutions": {
     "**/graphql-request/form-data": "3.0.4",
