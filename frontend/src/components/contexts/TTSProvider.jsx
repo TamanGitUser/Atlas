@@ -30,6 +30,8 @@ export function TTSProvider({ children }) {
         if (!active) return;
         setProvider(_settings?.TextToSpeechProvider ?? "piper_local");
         setSettings(_settings);
+      } catch (error) {
+        console.error("Could not refresh Atlas speech settings:", error);
       } finally {
         if (active) setLoading(false);
       }
