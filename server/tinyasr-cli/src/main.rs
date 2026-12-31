@@ -196,11 +196,15 @@ fn transcribe_window(
 
 fn detect_window_language(
     detector: &lid::Model,
-    audio: &[f32],
+    core_audio: &[f32],
+    context_audio: &[f32],
     supported_refs: &[&str],
     previous: Option<&str>,
 ) -> Option<String> {
-    detector.detect(audio, supported_refs)
+    // Prefer the smaller interval that will be committed next. The wider
+    // overlapping window is a fallback when the core contains too little speech.
+    detector.detect(core_audio, supported_refs)
+        .or_else(|| detector.detect(context_audio, supported_refs))
         .map(|(language, _)| language)
         .or_else(|| previous.map(str::to_string))
 }
@@ -250,15 +254,18 @@ fn stream_main(args: &[String]) {
 
         while audio.len() >= next_start + WINDOW {
             let end = next_start + WINDOW;
-            let detection_audio = if committed_until == 0 {
-                let probe_end = (next_start + WINDOW + HOP).min(audio.len());
-                &audio[next_start..probe_end]
+            let commit_to = (next_start + HOP).min(audio.len());
+            let core_audio = &audio[next_start..commit_to];
+            let context_end = if committed_until == 0 {
+                (next_start + WINDOW + HOP).min(audio.len())
             } else {
-                &audio[next_start..end]
+                end
             };
+            let context_audio = &audio[next_start..context_end];
             let language = detect_window_language(
                 &detector,
-                detection_audio,
+                core_audio,
+                context_audio,
                 &supported_refs,
                 last_language.as_deref(),
             );
@@ -270,7 +277,6 @@ fn stream_main(args: &[String]) {
                 continue;
             };
 
-            let commit_to = (next_start + HOP).min(audio.len());
             transcribe_window(
                 &audio[next_start..end],
                 next_start,
@@ -293,8 +299,10 @@ fn stream_main(args: &[String]) {
     if !audio.is_empty() {
         let start = audio.len().saturating_sub(WINDOW);
         let tail = &audio[start..];
+        let tail_core_start = committed_until.saturating_sub(start).min(tail.len());
         let language = detect_window_language(
             &detector,
+            &tail[tail_core_start..],
             tail,
             &supported_refs,
             last_language.as_deref(),
@@ -350,8 +358,11 @@ fn main() {
 
     while next_start + WINDOW <= audio.len() {
         let window = &audio[next_start..next_start + WINDOW];
+        let commit_to = (next_start + HOP).min(audio.len());
+        let core_audio = &audio[next_start..commit_to];
         let language = detect_window_language(
             &detector,
+            core_audio,
             window,
             &supported_refs,
             last_language.as_deref(),
@@ -360,7 +371,6 @@ fn main() {
             let probe_end = (next_start + WINDOW + HOP).min(audio.len());
             detector.detect(&audio[..probe_end], &supported_refs).map(|(detected, _)| detected)
         }).unwrap_or_else(|| fail("TinyLID could not identify a supported language in the recording."));
-        let commit_to = (next_start + HOP).min(audio.len());
         transcribe_window(
             window,
             next_start,
@@ -380,8 +390,10 @@ fn main() {
 
     let tail_start = audio.len().saturating_sub(WINDOW);
     let tail = &audio[tail_start..];
+    let tail_core_start = committed_until.saturating_sub(tail_start).min(tail.len());
     let final_language = detect_window_language(
         &detector,
+        &tail[tail_core_start..],
         tail,
         &supported_refs,
         last_language.as_deref(),
