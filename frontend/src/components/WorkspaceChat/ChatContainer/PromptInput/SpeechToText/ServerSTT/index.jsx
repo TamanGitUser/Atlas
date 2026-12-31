@@ -139,6 +139,7 @@ function BatchServerSTT({ sendCommand }) {
     const enabled = !handsFreeRef.current;
     handsFreeRef.current = enabled;
     setHandsFree(enabled);
+    window.__atlasHandsFreeVoiceActive = enabled;
     window.dispatchEvent(new CustomEvent("atlas:tts-interrupt"));
     if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
     if (enabled) startListening(true);
@@ -158,15 +159,38 @@ function BatchServerSTT({ sendCommand }) {
       if (handsFreeRef.current && !recorderRef.current)
         restartTimerRef.current = setTimeout(() => startRef.current?.(), 450);
     };
-    const onAssistantComplete = () => {
+    const onAssistantComplete = (event) => {
       if (!handsFreeRef.current) return;
       if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
-      // TTS emits its start event shortly after the assistant message completes.
-      // If there is no spoken response, this fallback starts the next turn.
-      restartTimerRef.current = setTimeout(() => {
-        if (handsFreeRef.current && !ttsActiveRef.current && !recorderRef.current)
+      const chatId = String(event?.detail?.chatId || "").replace(/["\\]/g, "");
+      if (!chatId) return;
+
+      let attempts = 0;
+      const playResponse = () => {
+        if (!handsFreeRef.current) return;
+        const button = document.querySelector(
+          '[data-auto-play-chat-id="' + chatId + '"]'
+        );
+        if (button) {
+          const alreadyPlaying =
+            button.dataset.ttsLoading === "true" ||
+            button.dataset.ttsSpeaking === "true";
+          if (!alreadyPlaying) {
+            window.dispatchEvent(
+              new CustomEvent("atlas:tts-play-chat", {
+                detail: { chatId, brief: true },
+              })
+            );
+          }
+          return;
+        }
+        if (++attempts < 24) {
+          restartTimerRef.current = setTimeout(playResponse, 250);
+        } else if (handsFreeRef.current && !recorderRef.current) {
           startRef.current?.();
-      }, 1800);
+        }
+      };
+      restartTimerRef.current = setTimeout(playResponse, 350);
     };
     window.addEventListener("atlas:tts-started", onTtsStarted);
     window.addEventListener("atlas:tts-ended", onTtsEnded);
@@ -177,6 +201,7 @@ function BatchServerSTT({ sendCommand }) {
       window.removeEventListener(ASSISTANT_MESSAGE_COMPLETE_EVENT, onAssistantComplete);
       if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
       handsFreeRef.current = false;
+      window.__atlasHandsFreeVoiceActive = false;
       const recorder = recorderRef.current;
       if (recorder && recorder.state !== "inactive") recorder.stop();
     };
