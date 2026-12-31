@@ -3,7 +3,7 @@ import System from "@/models/system";
 
 const fieldClass = "border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg outline-none block w-full p-2.5 disabled:opacity-50";
 
-function ModelPathField({ label, name, value, onChange, purpose, placeholder, disabled }) {
+function ModelPathField({ label, name, value, onChange, purpose, selectFolder = false, placeholder, disabled }) {
   return (
     <div>
       <label className="text-white text-sm font-semibold block mb-2">{label}</label>
@@ -18,6 +18,16 @@ function ModelPathField({ label, name, value, onChange, purpose, placeholder, di
             }}
             className="px-4 py-2 rounded-lg bg-theme-settings-input-bg text-theme-text-primary text-sm hover:bg-white/10 disabled:opacity-50">
             Browse
+          </button>
+        )}
+        {selectFolder && window.atlasDesktop?.selectFolder && (
+          <button type="button" disabled={disabled}
+            onClick={async () => {
+              const selected = await window.atlasDesktop.selectFolder();
+              if (selected) onChange({ target: { value: selected } });
+            }}
+            className="px-4 py-2 rounded-lg bg-theme-settings-input-bg text-theme-text-primary text-sm hover:bg-white/10 disabled:opacity-50">
+            Browse folder
           </button>
         )}
       </div>
@@ -48,7 +58,7 @@ export default function TinyAsrOptions({ onChange }) {
         </p>
       </div>
       <div className="flex flex-col w-full max-w-2xl gap-y-4">
-        <ModelPathField label="Folder containing all TinyASR language packs (.tzf.gz)" name="STTTinyAsrModelPath"
+        <ModelPathField label="Folder containing all TinyASR language packs (.tzf.gz)" name="STTTinyAsrModelPath" selectFolder
           placeholder="D:/dev/tools/tinyasr/models" value={config?.modelPath}
           disabled={disabled} onChange={e => update("modelPath", e.target.value)} />
         <ModelPathField label="Silero VAD (.onnx.gz)" name="STTTinyAsrVadPath" purpose="tinyasr-vad"

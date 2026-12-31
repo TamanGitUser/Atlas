@@ -15,7 +15,7 @@ const FFT_SIZE = 2048;
  * @param {number} [options.speechThreshold]
  * @param {(level:number)=>void} [options.onLevel]
  */
-export default function useSilenceDetector(stream, { onSilence, onSpeech, silenceMs, onLevel, speechThreshold = RMS_THRESHOLD }) {
+export default function useSilenceDetector(stream, { onSilence, onSpeech, silenceMs, onLevel, speechThreshold = RMS_THRESHOLD, paused = false }) {
   const onSilenceRef = useRef(onSilence);
   const onLevelRef = useRef(onLevel);
   const onSpeechRef = useRef(onSpeech);
@@ -26,7 +26,7 @@ export default function useSilenceDetector(stream, { onSilence, onSpeech, silenc
   }, [onSilence, onLevel, onSpeech]);
 
   useEffect(() => {
-    if (!stream) return;
+    if (!stream || paused) return;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
 
@@ -34,7 +34,21 @@ export default function useSilenceDetector(stream, { onSilence, onSpeech, silenc
     const analyser = ctx.createAnalyser();
     analyser.fftSize = FFT_SIZE;
     analyser.smoothingTimeConstant = 0.3;
-    ctx.createMediaStreamSource(stream).connect(analyser);
+
+    // Focus speech detection on the human voice band and reject low-frequency
+    // rumble/high-frequency noise before calculating the microphone RMS level.
+    const source = ctx.createMediaStreamSource(stream);
+    const highPass = ctx.createBiquadFilter();
+    highPass.type = "highpass";
+    highPass.frequency.value = 90;
+    highPass.Q.value = 0.707;
+    const lowPass = ctx.createBiquadFilter();
+    lowPass.type = "lowpass";
+    lowPass.frequency.value = 4800;
+    lowPass.Q.value = 0.707;
+    source.connect(highPass);
+    highPass.connect(lowPass);
+    lowPass.connect(analyser);
     const buffer = new Uint8Array(analyser.fftSize);
 
     let raf = null;
@@ -78,5 +92,5 @@ export default function useSilenceDetector(stream, { onSilence, onSpeech, silenc
       if (silenceTimer) clearTimeout(silenceTimer);
       if (ctx.state !== "closed") ctx.close().catch(() => {});
     };
-  }, [stream, silenceMs, speechThreshold]);
+  }, [stream, silenceMs, speechThreshold, paused]);
 }

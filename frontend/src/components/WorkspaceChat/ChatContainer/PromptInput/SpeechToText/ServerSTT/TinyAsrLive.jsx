@@ -10,8 +10,61 @@ import useSilenceDetector from "../useSilenceDetector";
 
 const SILENCE_INTERVAL = 3800;
 const TARGET_RATE = 16000;
+const PRE_ROLL_FRAMES = 7;
+const LOOPBACK_DEVICE_RE =
+  /(stereo\s*mix|loopback|what\s*(?:u|you)\s*hear|wave\s*out|system\s*audio|system\s*loopback|desktop\s*audio|playback(?:\s+capture)?|monitor(?:\s+of)?|virtual\s*audio(?:\s*cable)?|cable\s*(?:output|input)|vb-?audio|voicemeeter|blackhole|speaker(?:s)?\s*(?:\(|$))/i;
+const MICROPHONE_CONSTRAINTS = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: false,
+  channelCount: { ideal: 1 },
+};
 let sharedAudioContext = null;
 let sharedHandsFree = false;
+
+async function getMicrophoneStream() {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: MICROPHONE_CONSTRAINTS,
+  });
+  const track = stream.getAudioTracks()[0];
+  const settings = track?.getSettings?.() || {};
+  const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+  const selectedDevice = devices.find(
+    (device) =>
+      device.kind === "audioinput" &&
+      ((settings.deviceId && device.deviceId === settings.deviceId) ||
+        (track?.label && device.label === track.label))
+  );
+  const selectedLabel = selectedDevice?.label || track?.label || "";
+
+  if (!LOOPBACK_DEVICE_RE.test(selectedLabel)) return stream;
+
+  const microphoneDevices = devices.filter(
+    (device) =>
+      device.kind === "audioinput" &&
+      device.deviceId &&
+      device.label &&
+      !LOOPBACK_DEVICE_RE.test(device.label)
+  );
+  const preferredMicrophone =
+    microphoneDevices.find((device) =>
+      /(microphone|\bmic\b|headset|array|usb)/i.test(device.label)
+    ) || microphoneDevices[0];
+
+  stream.getTracks().forEach((audioTrack) => audioTrack.stop());
+  if (!preferredMicrophone) {
+    throw new Error(
+      "Windows selected a system-audio/loopback input instead of a microphone. Set a physical microphone as the Windows input device and try again."
+    );
+  }
+
+  return navigator.mediaDevices.getUserMedia({
+    audio: {
+      ...MICROPHONE_CONSTRAINTS,
+      deviceId: { exact: preferredMicrophone.deviceId },
+    },
+  });
+}
 
 function downsample(input, inputRate) {
   if (inputRate === TARGET_RATE) return input;
@@ -43,6 +96,8 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
   const [processing, setProcessing] = useState(false);
   const [stream, setStream] = useState(null);
   const [audioLevel, setAudioLevel] = useState(0);
+  const [ttsSpeaking, setTtsSpeaking] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
   const [handsFree, setHandsFree] = useState(sharedHandsFree);
   const sessionRef = useRef(null);
   const handsFreeRef = useRef(sharedHandsFree);
@@ -58,6 +113,8 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     session.mediaStream?.getTracks().forEach((track) => track.stop());
     setStream(null);
     setAudioLevel(0);
+    setTtsSpeaking(false);
+    setSessionReady(false);
   }, []);
 
   const stopListening = useCallback(() => {
@@ -73,11 +130,17 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
   const onSpeechDetected = useCallback(() => {
     const session = sessionRef.current;
-    if (!session || session.ending) return;
+    if (!session || session.ending || session.ttsSpeaking) return;
+    // Do not treat the assistant's own speaker output or desktop playback as
+    // a user interruption. Hands-free listens again after TTS has ended.
     session.userSpoke = true;
-    if (session.ttsSpeaking) {
-      session.ttsSpeaking = false;
-      window.dispatchEvent(new CustomEvent("atlas:tts-interrupt"));
+    session.speechDetected = true;
+    // Retain a brief pre-roll so VAD confirmation does not clip the first word.
+    const bufferedAudio = session.preRoll.splice(0);
+    for (const pcm of bufferedAudio) {
+      if (session.socket.readyState === WebSocket.OPEN) {
+        session.socket.send(pcm.buffer);
+      }
     }
   }, []);
 
@@ -91,6 +154,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     onSpeech: onSpeechDetected,
     silenceMs: SILENCE_INTERVAL,
     speechThreshold: handsFree ? 0.018 : 0.008,
+    paused: ttsSpeaking || !sessionReady,
     onLevel: setAudioLevel,
   });
 
@@ -109,14 +173,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
         sharedAudioContext = context;
       }
       await context.resume();
-      mediaStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: false,
-          autoGainControl: true,
-          channelCount: { ideal: 1 },
-        },
-      });
+      mediaStream = await getMicrophoneStream();
       const socket = System.liveTranscriptionSocket();
       const session = {
         socket,
@@ -131,11 +188,15 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
         ttsSpeaking: duringTts,
         ttsStarted: false,
         userSpoke: false,
+        speechDetected: false,
+        preRoll: [],
         hasTranscript: false,
         autoSubmitOnEnd: handsFreeRef.current || Appearance.get("autoSubmitSttInput"),
       };
       sessionRef.current = session;
       setStream(mediaStream);
+      setTtsSpeaking(duringTts);
+      setSessionReady(false);
       setListening(true);
       setProcessing(false);
       sendCommand({ writeMode: "speech-start" });
@@ -173,12 +234,24 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
               if (session.ending || session.ttsSpeaking || socket.readyState !== WebSocket.OPEN) return;
               const input = audioEvent.inputBuffer.getChannelData(0);
               const pcm = toPcm16(downsample(input, context.sampleRate));
-              if (pcm.length) socket.send(pcm.buffer);
+              if (!pcm.length) return;
+
+              // Do not stream a live device feed to ASR while the user is
+              // silent. Keep a short buffer only to preserve the start of speech.
+              if (!session.speechDetected) {
+                session.preRoll.push(pcm);
+                if (session.preRoll.length > PRE_ROLL_FRAMES) {
+                  session.preRoll.shift();
+                }
+                return;
+              }
+              socket.send(pcm.buffer);
             };
             source.connect(processor);
             processor.connect(gain);
             gain.connect(context.destination);
             Object.assign(session, { context, source, processor, gain });
+            setSessionReady(true);
           } catch (error) {
             showToast("Could not start live audio capture: " + error.message, "error", { clear: true });
             stopListening();
@@ -228,8 +301,13 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
       };
     } catch (error) {
       mediaStream?.getTracks().forEach((track) => track.stop());
+      setSessionReady(false);
       console.error("Failed to start live TinyASR:", error);
-      showToast(t("chat_window.stt_mic_denied"), "error", { clear: true });
+      showToast(
+        error?.message || t("chat_window.stt_mic_denied"),
+        "error",
+        { clear: true }
+      );
       setListening(false);
     }
   }, [releaseAudio, sendCommand, stopListening, t]);
@@ -256,12 +334,16 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
   useEffect(() => {
     const onTtsStarted = () => {
+      setTtsSpeaking(true);
       if (sessionRef.current) {
         sessionRef.current.ttsSpeaking = true;
         sessionRef.current.ttsStarted = true;
+        sessionRef.current.speechDetected = false;
+        sessionRef.current.preRoll = [];
       }
     };
     const onTtsEnded = () => {
+      setTtsSpeaking(false);
       if (sessionRef.current) {
         sessionRef.current.ttsSpeaking = false;
         sessionRef.current.ttsStarted = false;
@@ -280,18 +362,25 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
           if (button) {
             const alreadyPlaying = button.dataset.ttsLoading === "true" || button.dataset.ttsSpeaking === "true";
             if (!autoPlayEnabled && !alreadyPlaying) button.click();
-            if (autoPlayEnabled && !alreadyPlaying && sessionRef.current)
+            if (autoPlayEnabled && !alreadyPlaying && sessionRef.current) {
               sessionRef.current.ttsSpeaking = false;
+              setTtsSpeaking(false);
+            }
             setTimeout(() => {
               const session = sessionRef.current;
               const activeButton = document.querySelector('[data-auto-play-chat-id="' + chatId + '"]');
-              if (session && session.ttsSpeaking && !session.ttsStarted && activeButton?.dataset.ttsLoading !== "true" && activeButton?.dataset.ttsSpeaking !== "true")
+              if (session && session.ttsSpeaking && !session.ttsStarted && activeButton?.dataset.ttsLoading !== "true" && activeButton?.dataset.ttsSpeaking !== "true") {
                 session.ttsSpeaking = false;
+                setTtsSpeaking(false);
+              }
             }, 10000);
             return;
           }
           if (++attempts < 6) setTimeout(playResponse, 350);
-          else if (sessionRef.current) sessionRef.current.ttsSpeaking = false;
+          else if (sessionRef.current) {
+            sessionRef.current.ttsSpeaking = false;
+            setTtsSpeaking(false);
+          }
         };
         setTimeout(playResponse, autoPlayEnabled ? 900 : 1100);
       });

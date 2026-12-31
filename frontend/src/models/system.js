@@ -268,7 +268,14 @@ const System = {
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     const socket = new WebSocket(url.toString());
     socket.addEventListener("open", () => {
-      socket.send(JSON.stringify({ type: "auth", token }));
+      socket.send(
+        JSON.stringify({
+          type: "auth",
+          token,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          language: navigator.language || "en",
+        })
+      );
     }, { once: true });
     return socket;
   },

@@ -1692,7 +1692,7 @@ function systemEndpoints(app) {
       } catch (error) { response.status(400).json({ success: false, error: error.message || "Could not load Gemini voices." }); }
     }
   );
-  app.ws("/system/transcribe-live", (socket) => {
+  app.ws("/system/transcribe-live", (socket, handshakeRequest) => {
     let child = null;
     let authorized = false;
     let starting = false;
@@ -1717,10 +1717,21 @@ function systemEndpoints(app) {
           // Match normal API authentication exactly. Passwordless single-user
           // installations are intentionally allowed to have no token; password-
           // protected single-user and multi-user installations are still validated.
+          const handshakeHeaders = handshakeRequest?.headers || {};
+          const suppliedAuthorization =
+            auth.authorization ||
+            (auth.token ? `Bearer ${String(auth.token).replace(/^Bearer\s+/i, "")}` : "") ||
+            handshakeHeaders.authorization ||
+            handshakeHeaders.Authorization ||
+            null;
           const authRequest = {
-            header: (name) => name === "Authorization" && auth.token
-              ? "Bearer " + auth.token
-              : null,
+            header: (name) => {
+              const normalized = String(name).toLowerCase();
+              if (normalized === "authorization") return suppliedAuthorization;
+              if (normalized === "x-timezone") return auth.timezone || handshakeHeaders["x-timezone"] || null;
+              if (normalized === "x-language") return auth.language || handshakeHeaders["x-language"] || null;
+              return handshakeHeaders[normalized] || null;
+            },
           };
           const authResponse = {
             locals: {},
@@ -1728,11 +1739,11 @@ function systemEndpoints(app) {
             json(payload) { this.body = payload; return this; },
           };
           let authenticated = false;
-          await new Promise((resolve, reject) => {
-            Promise.resolve(validatedRequest(authRequest, authResponse, () => {
-              authenticated = true;
-              resolve();
-            })).catch(reject);
+          // validatedRequest is Express middleware: on an auth failure it
+          // writes to authResponse and returns without calling next(). Awaiting
+          // a Promise that only resolves from next() would hang the WebSocket.
+          await validatedRequest(authRequest, authResponse, () => {
+            authenticated = true;
           });
           if (!authenticated) {
             sendError(authResponse.body?.error || "Atlas session authentication failed. Sign in again.");

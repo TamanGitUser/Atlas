@@ -1,5 +1,5 @@
 import { createContext, useEffect, useState } from "react";
-import AtlasLogo from "./media/logo/atlas-logo-zoom.svg";
+import AtlasLogo from "./media/logo/atlas-logo.webp";
 import System from "./models/system";
 
 export const REFETCH_LOGO_EVENT = "refetch-logo";

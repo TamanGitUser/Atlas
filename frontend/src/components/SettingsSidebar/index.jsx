@@ -33,6 +33,27 @@ export default function SettingsSidebar() {
   const sidebarRef = useRef(null);
   const [showSidebar, setShowSidebar] = useState(false);
   const [showBgOverlay, setShowBgOverlay] = useState(false);
+  const [isResizingSettingsSidebar, setIsResizingSettingsSidebar] = useState(false);
+  const [settingsSidebarWidth, setSettingsSidebarWidth] = useState(() => {
+    const stored = Number(window.localStorage.getItem("atlas_settings_sidebar_width"));
+    return Number.isFinite(stored) && stored >= 270 && stored <= 520 ? stored : 292;
+  });
+  const settingsResizeState = useRef(null);
+
+  function resizeSettingsSidebar(event) {
+    if (!settingsResizeState.current) return;
+    const nextWidth = Math.max(
+      270,
+      Math.min(520, settingsResizeState.current.width + event.clientX - settingsResizeState.current.x)
+    );
+    setSettingsSidebarWidth(nextWidth);
+    window.localStorage.setItem("atlas_settings_sidebar_width", String(Math.round(nextWidth)));
+  }
+
+  function stopResizingSettingsSidebar() {
+    settingsResizeState.current = null;
+    setIsResizingSettingsSidebar(false);
+  }
 
   useEffect(() => {
     function handleBg() {
@@ -50,7 +71,7 @@ export default function SettingsSidebar() {
   if (isMobile) {
     return (
       <>
-        <div className="fixed top-0 left-0 right-0 z-10 flex justify-between items-center px-4 py-2 bg-zinc-925 light:bg-white text-theme-text-secondary shadow-lg h-16">
+        <div className="fixed top-0 left-0 right-0 z-10 flex justify-between items-center px-4 py-2 bg-zinc-925 light:bg-white text-theme-text-secondary shadow-lg h-[88px]">
           <button
             onClick={() => setShowSidebar(true)}
             className="rounded-md p-2 flex items-center justify-center text-theme-text-secondary"
@@ -61,8 +82,8 @@ export default function SettingsSidebar() {
             <img
               src={logo}
               alt="Logo"
-              className="block mx-auto h-6 w-auto"
-              style={{ maxHeight: "40px", objectFit: "contain" }}
+              className="block mx-auto h-14 w-auto max-w-[220px]"
+              style={{ maxHeight: "56px", objectFit: "contain" }}
             />
           </div>
           <div className="w-12"></div>
@@ -87,23 +108,16 @@ export default function SettingsSidebar() {
           >
             <div className="w-full h-full flex flex-col overflow-x-hidden items-between">
               {/* Header Information */}
-              <div className="flex w-full items-center justify-between gap-x-4">
-                <div className="flex shrink-1 w-fit items-center justify-start">
-                  <img
-                    src={logo}
-                    alt="Logo"
-                    className="rounded w-full max-h-[40px]"
-                    style={{ objectFit: "contain" }}
-                  />
-                </div>
-                <div className="flex gap-x-2 items-center text-slate-500 shrink-0">
-                  <a
-                    href={paths.home()}
-                    className="transition-all duration-300 p-2 rounded-full text-white bg-theme-action-menu-bg hover:bg-theme-action-menu-item-hover hover:border-slate-100 hover:border-opacity-50 border-transparent border"
-                  >
-                    <House className="h-4 w-4" />
-                  </a>
-                </div>
+              <div className="flex w-full items-center">
+                <Link
+                  to={paths.home()}
+                  onClick={() => setShowSidebar(false)}
+                  aria-label="Home"
+                  className="inline-flex items-center gap-3 rounded-lg px-2 py-2 text-theme-text-secondary hover:text-white hover:light:text-theme-text-primary transition-colors"
+                >
+                  <House className="h-6 w-6 flex-shrink-0 text-sky-200" />
+                  <span className="text-base font-semibold">Home</span>
+                </Link>
               </div>
 
               {/* Primary Body */}
@@ -135,24 +149,30 @@ export default function SettingsSidebar() {
   }
 
   return (
-    <>
-      <div>
+    <div
+      className="relative h-full shrink-0"
+      style={{
+        width: settingsSidebarWidth,
+        flexBasis: settingsSidebarWidth,
+        transition: isResizingSettingsSidebar ? "none" : "width 180ms ease",
+      }}
+    >
+      <div className="h-full">
         <Link
           to={paths.home()}
-          className="flex shrink-0 items-center justify-start mx-[20.5px] my-[18px]"
+          aria-label="Home"
+          className="flex shrink-0 items-center justify-start gap-3 mx-[20.5px] my-[18px] rounded-lg px-2 py-2 text-theme-text-secondary hover:text-white hover:light:text-theme-text-primary transition-colors"
+          style={{ maxWidth: `calc(${settingsSidebarWidth}px - 48px)` }}
         >
-          <img
-            src={logo}
-            alt="Logo"
-            className="rounded max-h-[24px]"
-            style={{ objectFit: "contain" }}
-          />
+          <House className="h-6 w-6 flex-shrink-0 text-sky-200" />
+          <span className="text-base font-semibold">Home</span>
         </Link>
         <div
           ref={sidebarRef}
-          className="transition-all duration-500 relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none min-w-[250px] p-[10px] h-[calc(100%-76px)]"
+          className="relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none p-[10px] h-[calc(100%-118px)]"
+          style={{ width: `calc(${settingsSidebarWidth}px - 32px)` }}
         >
-          <div className="w-full h-full flex flex-col overflow-x-hidden items-between min-w-[235px]">
+          <div className="w-full h-full flex flex-col overflow-x-hidden items-between min-w-0">
             <div className="text-theme-text-secondary text-sm font-medium uppercase mt-[4px] mb-0 ml-2">
               {t("settings.title")}
             </div>
@@ -179,7 +199,42 @@ export default function SettingsSidebar() {
           </div>
         </div>
       </div>
-    </>
+      <div
+        role="separator"
+        aria-label="Resize settings sidebar"
+        aria-orientation="vertical"
+        aria-valuemin={270}
+        aria-valuemax={520}
+        aria-valuenow={Math.round(settingsSidebarWidth)}
+        tabIndex={0}
+        className="absolute top-0 bottom-0 right-[-3px] z-30 w-[7px] cursor-ew-resize touch-none hover:bg-sky-400/30 active:bg-sky-400/50"
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          settingsResizeState.current = {
+            x: event.clientX,
+            width: settingsSidebarWidth,
+          };
+          setIsResizingSettingsSidebar(true);
+        }}
+        onPointerMove={resizeSettingsSidebar}
+        onPointerUp={stopResizingSettingsSidebar}
+        onPointerCancel={stopResizingSettingsSidebar}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          const delta = event.key === "ArrowRight" ? 12 : -12;
+          setSettingsSidebarWidth((width) => {
+            const nextWidth = Math.max(270, Math.min(520, width + delta));
+            window.localStorage.setItem(
+              "atlas_settings_sidebar_width",
+              String(nextWidth)
+            );
+            return nextWidth;
+          });
+        }}
+      />
+    </div>
   );
 }
 
