@@ -7,13 +7,13 @@ const sharp = require(path.resolve(
 
 async function createIcon() {
   const repositoryRoot = path.resolve(__dirname, "../..");
-  const source = path.join(repositoryRoot, "frontend", "public", "atlas-logo.webp");
+  const source = path.join(repositoryRoot, "desktop", "assets", "atlas-app-icon.svg");
   const outputDirectory = path.join(__dirname, "..", "assets");
   const output = path.join(outputDirectory, "atlas.ico");
 
   fs.mkdirSync(outputDirectory, { recursive: true });
   const png = await sharp(fs.readFileSync(source), { density: 384 })
-    .resize(256, 256, { fit: "contain" })
+    .resize(256, 256, {\n      fit: "contain",\n      background: { r: 0, g: 0, b: 0, alpha: 0 },\n    })
     .png()
     .toBuffer();
 
