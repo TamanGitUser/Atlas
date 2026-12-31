@@ -23,13 +23,24 @@ export function TTSProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     async function getSettings() {
-      const _settings = await System.keys();
-      setProvider(_settings?.TextToSpeechProvider ?? "piper_local");
-      setSettings(_settings);
-      setLoading(false);
+      try {
+        const _settings = await System.keys();
+        if (!active) return;
+        setProvider(_settings?.TextToSpeechProvider ?? "piper_local");
+        setSettings(_settings);
+      } finally {
+        if (active) setLoading(false);
+      }
     }
+    const refreshSettings = () => getSettings();
     getSettings();
+    window.addEventListener("atlas:tts-settings-updated", refreshSettings);
+    return () => {
+      active = false;
+      window.removeEventListener("atlas:tts-settings-updated", refreshSettings);
+    };
   }, []);
 
   return (
