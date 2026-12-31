@@ -49,11 +49,11 @@ const PROVIDERS = [
     description: "Use ElevenLabs's text to speech voices and technology.",
   },
   {
-    name: "PiperTTS",
+    name: "Atlas Voice — Local Neural TTS",
     value: "piper_local",
-    logo: PiperTTSIcon,
+    logo: AtlasLogo,
     options: (settings) => <PiperTTSOptions settings={settings} />,
-    description: "Run TTS models locally in your browser privately.",
+    description: "Atlas's built-in local voice model. Runs on your PC, does not need Gemini or an API key, and is cached in browser storage after its first download.",
   },
   {
     name: "Kokoro",
@@ -77,7 +77,7 @@ export default function TextToSpeechProvider({ settings }) {
   const [saving, setSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(
-    settings?.TextToSpeechProvider || "gemini"
+    settings?.TextToSpeechProvider || "piper_local"
   );
 
   const handleSubmit = async (e) => {
