@@ -113,7 +113,7 @@ export default function SettingsSidebar() {
                   <img
                     src={logo}
                     alt="Logo"
-                    className="rounded w-full max-h-[40px]"
+                    className="rounded w-full max-h-[56px]"
                     style={{ objectFit: "contain" }}
                   />
                 </div>
@@ -173,12 +173,12 @@ export default function SettingsSidebar() {
           <img
             src={logo}
             alt="Atlas"
-            className="max-h-[42px] w-auto max-w-full object-contain"
+            className="max-h-[64px] w-auto max-w-full object-contain"
           />
         </Link>
         <div
           ref={sidebarRef}
-          className="relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none p-[10px] h-[calc(100%-76px)]"
+          className="relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none p-[10px] h-[calc(100%-98px)]"
           style={{ width: `calc(${settingsSidebarWidth}px - 32px)` }}
         >
           <div className="w-full h-full flex flex-col overflow-x-hidden items-between min-w-0">
