@@ -17,7 +17,7 @@ function stripThinkTags(text = "") {
 
 export default class PiperTTSClient {
   static _instance;
-  voiceId = "en_US-hfc_female-medium";
+  voiceId = "en_US-lessac-high";
   worker = null;
 
   constructor({ voiceId } = { voiceId: null }) {
