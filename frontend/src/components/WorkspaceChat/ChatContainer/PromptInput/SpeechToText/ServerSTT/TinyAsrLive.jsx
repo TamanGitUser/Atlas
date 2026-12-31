@@ -12,7 +12,7 @@ const SILENCE_INTERVAL = 3800;
 const TARGET_RATE = 16000;
 const PRE_ROLL_FRAMES = 7;
 const LOOPBACK_DEVICE_RE =
-  /(stereo\s*mix|loopback|what\s*u\s*hear|wave\s*out|system\s*audio|monitor(?:\s+of)?|virtual\s*audio\s*cable|cable\s*output|voicemeeter\s*input|blackhole)/i;
+  /(stereo\s*mix|loopback|what\s*(?:u|you)\s*hear|wave\s*out|system\s*audio|system\s*loopback|desktop\s*audio|playback(?:\s+capture)?|monitor(?:\s+of)?|virtual\s*audio(?:\s*cable)?|cable\s*(?:output|input)|vb-?audio|voicemeeter|blackhole|speaker(?:s)?\s*(?:\(|$))/i;
 const MICROPHONE_CONSTRAINTS = {
   echoCancellation: true,
   noiseSuppression: true,
@@ -140,7 +140,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
         session.socket.send(pcm.buffer);
       }
     }
-  }, [])
+  }, []);
 
   const onSilence = useCallback(() => {
     const session = sessionRef.current;
