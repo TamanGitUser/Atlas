@@ -549,7 +549,7 @@ const SystemSettings = {
       // TTS/STT  Selection Settings & Configs
       // - Currently the only 3rd party is OpenAI or the native browser-built in
       // --------------------------------------------------------
-      TextToSpeechProvider: process.env.TTS_PROVIDER || "native",
+      TextToSpeechProvider: process.env.TTS_PROVIDER || "gemini",
       TTSOpenAIKey: !!process.env.TTS_OPEN_AI_KEY,
       TTSOpenAIVoiceModel: process.env.TTS_OPEN_AI_VOICE_MODEL,
 
@@ -569,6 +569,13 @@ const SystemSettings = {
       TTSKokoroEndpoint: process.env.TTS_KOKORO_ENDPOINT,
       TTSKokoroKey: !!process.env.TTS_KOKORO_KEY,
       TTSKokoroVoiceModel: process.env.TTS_KOKORO_VOICE_MODEL,
+
+      // Gemini TTS
+      TTSGeminiProjectId: process.env.TTS_GEMINI_PROJECT_ID || "",
+      TTSGeminiCredentialsPath: process.env.TTS_GEMINI_CREDENTIALS_PATH || "",
+      TTSGeminiLocation: process.env.TTS_GEMINI_LOCATION || "eu",
+      TTSGeminiModel: process.env.TTS_GEMINI_MODEL || "gemini-3.8-flash-lite-tts",
+      TTSGeminiVoiceModel: process.env.TTS_GEMINI_VOICE_MODEL || "Achird",
 
       // STT Selection
       SpeechToTextProvider: process.env.STT_PROVIDER || "native",
