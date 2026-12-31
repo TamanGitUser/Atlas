@@ -107,7 +107,7 @@ function BatchServerSTT({ sendCommand }) {
           showToast("Atlas received an empty microphone recording. Please try again.", "error", { clear: true });
           return;
         }
-        await uploadAndDispatch(
+        const submitted = await uploadAndDispatch(
           blob,
           recorder.mimeType || blob.type,
           sendCommand,
@@ -115,7 +115,7 @@ function BatchServerSTT({ sendCommand }) {
           t,
           handsFreeRef.current
         );
-        if (handsFreeRef.current && !recorderRef.current) {
+        if (!submitted && handsFreeRef.current && !recorderRef.current) {
           restartTimerRef.current = setTimeout(() => {
             if (handsFreeRef.current && !recorderRef.current) startRef.current?.();
           }, 700);
@@ -235,6 +235,7 @@ async function uploadAndDispatch(
       autoSubmit: autoSubmit || !!Appearance.get("autoSubmitSttInput"),
       writeMode: "append",
     });
+    return true;
   } catch (error) {
     console.error("Audio transcription request failed:", error);
     showToast(t("chat_window.stt_transcription_failed", { error: error.message }), "error", { clear: true });
