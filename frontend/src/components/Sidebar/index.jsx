@@ -75,7 +75,6 @@ export default function Sidebar() {
             </div>
           </div>
           <div
-            ref={sidebarRef}
             className="relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none min-w-[238px] p-[10px] h-[calc(100%-76px)]"
             style={{ width: `calc(${sidebarWidth}px - 32px)` }}
           >
