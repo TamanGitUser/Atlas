@@ -1,8 +1,8 @@
 const { GoogleAuth } = require("google-auth-library");
 const { pcmToWav } = require("../audioFormat");
 const SAMPLE_RATE = 24000;
-const DEFAULT_MODEL = "gemini-3.8-flash-tts";
-const DEFAULT_VOICE = "Alnilam";
+const DEFAULT_MODEL = "gemini-3.8-flash-lite-tts";
+const DEFAULT_VOICE = "Achird";
 const SCOPES = ["https://www.googleapis.com/auth/cloud-platform"];
 let cachedAuth = null;
 let cachedAuthKey = "";
@@ -10,7 +10,7 @@ let cachedAuthKey = "";
 class GeminiTTS {
   constructor() {
     this.projectId = process.env.TTS_GEMINI_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT;
-    this.location = ["global", "us", "eu"].includes(String(process.env.TTS_GEMINI_LOCATION || "global").toLowerCase()) ? String(process.env.TTS_GEMINI_LOCATION || "global").toLowerCase() : "global";
+    this.location = ["global", "us", "eu"].includes(String(process.env.TTS_GEMINI_LOCATION || "eu").toLowerCase()) ? String(process.env.TTS_GEMINI_LOCATION || "global").toLowerCase() : "global";
     this.model = process.env.TTS_GEMINI_MODEL || DEFAULT_MODEL;
     this.voice = process.env.TTS_GEMINI_VOICE_MODEL || DEFAULT_VOICE;
     this.credentialsPath = process.env.TTS_GEMINI_CREDENTIALS_PATH || undefined;
