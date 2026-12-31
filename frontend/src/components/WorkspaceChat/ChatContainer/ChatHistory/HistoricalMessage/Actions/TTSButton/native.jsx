@@ -42,7 +42,6 @@ export default function NativeTTSMessage({ chatId, message }) {
       stopSpeech();
       return;
     }
-    if (!supported) return;
     const text = brief ? briefSpokenText(message) : messageToSpeech(message);
     if (!text) {
       emitTtsEvent("atlas:tts-ended");
