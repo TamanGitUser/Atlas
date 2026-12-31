@@ -1,13 +1,7 @@
 /**
  * Play a stream of raw 16-bit mono PCM as it arrives, scheduling each chunk
- * right after the one before it.
- * @param {Object} options
- * @param {AudioContext} options.context - created during the click, so the browser lets it play
- * @param {ReadableStream<Uint8Array>} options.stream
- * @param {number} options.sampleRate
- * @param {AbortSignal} [options.signal] - stops waiting for the stream and the playback
- * @param {() => void} [options.onStart] - called when the first audio is scheduled
- * @returns {Promise<Blob>} the whole clip as a WAV file, once it has finished playing
+ * immediately after the previous one. All scheduled buffers are stopped when
+ * the signal aborts so hands-free barge-in actually interrupts playback.
  */
 export default async function playPcmStream({
   context,
@@ -16,57 +10,92 @@ export default async function playPcmStream({
   signal,
   onStart,
 }) {
+  const activeSources = new Set();
+  let reader = null;
+  let lastSourceEnd = null;
+  let onAbort = null;
+
   const aborted = new Promise((_, reject) => {
-    const abort = () => reject(new DOMException("Aborted", "AbortError"));
-    if (signal?.aborted) abort();
-    signal?.addEventListener("abort", abort, { once: true });
+    onAbort = () => {
+      for (const source of activeSources) {
+        try { source.stop(); } catch {}
+        try { source.disconnect(); } catch {}
+      }
+      activeSources.clear();
+      reader?.cancel().catch(() => {});
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener("abort", onAbort, { once: true });
   });
+  // Prevent a late abort rejection from becoming an unhandled promise.
   aborted.catch(() => {});
 
-  const reader = stream.getReader();
   const chunks = [];
   let leftover = null;
   let playAt = 0;
-  let lastSource = null;
+  let hasStarted = false;
 
-  while (true) {
-    const { value, done } = await Promise.race([reader.read(), aborted]);
-    if (done) break;
+  try {
+    reader = stream.getReader();
 
-    // A 16-bit sample can be split across two network chunks.
-    let bytes = value;
-    if (leftover) {
-      bytes = new Uint8Array(leftover.length + value.length);
-      bytes.set(leftover);
-      bytes.set(value, leftover.length);
+    while (true) {
+      const { value, done } = await Promise.race([reader.read(), aborted]);
+      if (done) break;
+
+      // A 16-bit sample can be split across two network chunks.
+      let bytes = value;
+      if (leftover) {
+        bytes = new Uint8Array(leftover.length + value.length);
+        bytes.set(leftover);
+        bytes.set(value, leftover.length);
+      }
+      const usable = bytes.length - (bytes.length % 2);
+      leftover = usable < bytes.length ? bytes.slice(usable) : null;
+      if (!usable) continue;
+
+      const pcm = bytes.slice(0, usable);
+      chunks.push(pcm);
+      const samples = new Int16Array(pcm.buffer);
+      const buffer = context.createBuffer(1, samples.length, sampleRate);
+      const channel = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++)
+        channel[i] = samples[i] / 32768;
+
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      activeSources.add(source);
+      lastSourceEnd = new Promise((resolve) => {
+        source.addEventListener("ended", () => {
+          activeSources.delete(source);
+          try { source.disconnect(); } catch {}
+          resolve();
+        }, { once: true });
+      });
+
+      if (!hasStarted) {
+        hasStarted = true;
+        onStart?.();
+      }
+      playAt = Math.max(playAt, context.currentTime + 0.05);
+      source.start(playAt);
+      playAt += buffer.duration;
     }
-    const usable = bytes.length - (bytes.length % 2);
-    leftover = usable < bytes.length ? bytes.slice(usable) : null;
-    if (!usable) continue;
 
-    const pcm = bytes.slice(0, usable);
-    chunks.push(pcm);
-    const samples = new Int16Array(pcm.buffer);
-    const buffer = context.createBuffer(1, samples.length, sampleRate);
-    const channel = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) channel[i] = samples[i] / 32768;
-
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.connect(context.destination);
-    if (!lastSource) onStart?.();
-    playAt = Math.max(playAt, context.currentTime + 0.05);
-    source.start(playAt);
-    playAt += buffer.duration;
-    lastSource = source;
+    if (lastSourceEnd) await Promise.race([lastSourceEnd, aborted]);
+    return toWav(chunks, sampleRate);
+  } catch (error) {
+    for (const source of activeSources) {
+      try { source.stop(); } catch {}
+      try { source.disconnect(); } catch {}
+    }
+    activeSources.clear();
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+    try { reader?.releaseLock(); } catch {}
   }
-
-  if (lastSource)
-    await Promise.race([
-      new Promise((resolve) => lastSource.addEventListener("ended", resolve)),
-      aborted,
-    ]);
-  return toWav(chunks, sampleRate);
 }
 
 function toWav(chunks, sampleRate) {
