@@ -97,6 +97,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
   const [stream, setStream] = useState(null);
   const [audioLevel, setAudioLevel] = useState(0);
   const [ttsSpeaking, setTtsSpeaking] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
   const [handsFree, setHandsFree] = useState(sharedHandsFree);
   const sessionRef = useRef(null);
   const handsFreeRef = useRef(sharedHandsFree);
@@ -113,6 +114,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     setStream(null);
     setAudioLevel(0);
     setTtsSpeaking(false);
+    setSessionReady(false);
   }, []);
 
   const stopListening = useCallback(() => {
@@ -152,7 +154,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     onSpeech: onSpeechDetected,
     silenceMs: SILENCE_INTERVAL,
     speechThreshold: handsFree ? 0.018 : 0.008,
-    paused: ttsSpeaking,
+    paused: ttsSpeaking || !sessionReady,
     onLevel: setAudioLevel,
   });
 
@@ -194,6 +196,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
       sessionRef.current = session;
       setStream(mediaStream);
       setTtsSpeaking(duringTts);
+      setSessionReady(false);
       setListening(true);
       setProcessing(false);
       sendCommand({ writeMode: "speech-start" });
@@ -248,6 +251,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
             processor.connect(gain);
             gain.connect(context.destination);
             Object.assign(session, { context, source, processor, gain });
+            setSessionReady(true);
           } catch (error) {
             showToast("Could not start live audio capture: " + error.message, "error", { clear: true });
             stopListening();
@@ -297,6 +301,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
       };
     } catch (error) {
       mediaStream?.getTracks().forEach((track) => track.stop());
+      setSessionReady(false);
       console.error("Failed to start live TinyASR:", error);
       showToast(
         error?.message || t("chat_window.stt_mic_denied"),
