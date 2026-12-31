@@ -130,7 +130,9 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
             streamDoneRef.current = true;
             abortStreamRef.current = null;
             setLoading(false);
-            if (waitingRef.current) playNext();
+            const player = playerRef.current;
+            if (waitingRef.current || !player || player.paused || player.ended)
+              playNext();
           },
           onError: () => {
             streamDoneRef.current = true;
