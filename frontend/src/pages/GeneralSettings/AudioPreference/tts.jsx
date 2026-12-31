@@ -6,7 +6,6 @@ import CTAButton from "@/components/lib/CTAButton";
 import OpenAiLogo from "@/media/llmprovider/openai.png";
 import AtlasLogo from "@/media/logo/atlas-mountain.webp";
 import ElevenLabsIcon from "@/media/ttsproviders/elevenlabs.png";
-import PiperTTSIcon from "@/media/ttsproviders/piper.png";
 import GenericOpenAiLogo from "@/media/ttsproviders/generic-openai.png";
 import KokoroIcon from "@/media/ttsproviders/kokoro.png";
 
@@ -21,6 +20,13 @@ import ProviderSearchMenu from "@/components/lib/ProviderSearchMenu";
 
 const PROVIDERS = [
   {
+    name: "Atlas Voice — Local Neural TTS",
+    value: "piper_local",
+    logo: AtlasLogo,
+    options: (settings) => <PiperTTSOptions settings={settings} />,
+    description: "Atlas's built-in local voice model. Runs on your PC, does not need Gemini or an API key, and is cached in browser storage after its first download.",
+  },
+  {
     name: "System native",
     value: "native",
     logo: AtlasLogo,
@@ -28,7 +34,7 @@ const PROVIDERS = [
     description: "Uses your browser's built in TTS service if supported.",
   },
   {
-    name: "Gemini 3.8 Flash-Lite (recommended)",
+    name: "Gemini 3.8 Flash-Lite",
     value: "gemini",
     logo: AtlasLogo,
     options: (settings) => <GeminiTTSOptions settings={settings} />,
@@ -47,13 +53,6 @@ const PROVIDERS = [
     logo: ElevenLabsIcon,
     options: (settings) => <ElevenLabsTTSOptions settings={settings} />,
     description: "Use ElevenLabs's text to speech voices and technology.",
-  },
-  {
-    name: "Atlas Voice — Local Neural TTS",
-    value: "piper_local",
-    logo: AtlasLogo,
-    options: (settings) => <PiperTTSOptions settings={settings} />,
-    description: "Atlas's built-in local voice model. Runs on your PC, does not need Gemini or an API key, and is cached in browser storage after its first download.",
   },
   {
     name: "Kokoro",
