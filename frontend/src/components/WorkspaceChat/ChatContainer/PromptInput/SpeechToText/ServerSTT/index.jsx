@@ -261,6 +261,7 @@ async function uploadAndDispatch(
     sendCommand({
       text: text.trim(),
       autoSubmit: autoSubmit || !!Appearance.get("autoSubmitSttInput"),
+      voiceMode: Boolean(autoSubmit),
       writeMode: "append",
     });
     return true;
