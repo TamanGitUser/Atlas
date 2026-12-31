@@ -162,7 +162,7 @@ export function SidebarMobileHeader() {
     <>
       <div
         aria-label="Show sidebar"
-        className="fixed top-0 left-0 right-0 z-10 flex justify-between items-center px-4 py-2 bg-zinc-925 light:bg-white text-slate-200 shadow-lg h-16"
+        className="fixed top-0 left-0 right-0 z-10 flex justify-between items-center px-4 py-2 bg-zinc-925 light:bg-white text-slate-200 shadow-lg h-20"
       >
         <button
           onClick={() => setShowSidebar(true)}
@@ -174,8 +174,8 @@ export function SidebarMobileHeader() {
           <img
             src={logo}
             alt="Logo"
-            className="block mx-auto h-9 w-auto"
-            style={{ maxHeight: "52px", objectFit: "contain" }}
+            className="block mx-auto h-16 w-auto"
+            style={{ maxHeight: "72px", objectFit: "contain" }}
           />
         </div>
         <div className="w-12"></div>
