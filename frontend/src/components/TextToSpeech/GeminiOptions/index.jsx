@@ -4,9 +4,17 @@ import showToast from "@/utils/toast";
 const BUILT_IN_VOICES = ["Achird", "Schedar", "Sadaltager", "Alnilam"];
 export default function GeminiTTSOptions({ settings }) {
   const [voices, setVoices] = useState([]), [search, setSearch] = useState(""), [loading, setLoading] = useState(false), [nextPageToken, setNextPageToken] = useState(null);
+  const [credentialsPath, setCredentialsPath] = useState("");
   const currentVoice = settings?.TTSGeminiVoiceModel || "Achird";
   const [selectedVoice, setSelectedVoice] = useState(currentVoice);
   useEffect(() => setSelectedVoice(currentVoice), [currentVoice]);
+  useEffect(() => {
+    let active = true;
+    System.localGeminiTTSConfig().then((config) => {
+      if (active) setCredentialsPath(config?.credentialsPath || "");
+    });
+    return () => { active = false; };
+  }, []);
   async function searchVoices() {
     setLoading(true); const result = await System.geminiTTSVoices(search); setLoading(false);
     if (result?.error) { showToast(result.error, "error", { clear: true }); return; }
@@ -15,7 +23,7 @@ export default function GeminiTTSOptions({ settings }) {
   }
   return <div className="flex flex-col gap-y-5 max-w-3xl">
     <div><label className="text-sm text-white font-semibold mb-2 block">Google Cloud project ID (required for Gemini TTS)</label><input name="TTSGeminiProjectId" defaultValue={settings?.TTSGeminiProjectId || ""} placeholder="your-google-cloud-project" autoComplete="off" className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none w-full p-2.5" /></div>
-    <div><label className="text-sm text-white font-semibold mb-2 block">Credentials JSON path (optional when ADC is configured)</label><input name="TTSGeminiCredentialsPath" defaultValue={settings?.TTSGeminiCredentialsPath || ""} placeholder="C:\\Users\\you\\AppData\\Roaming\\gcloud\\application_default_credentials.json" autoComplete="off" spellCheck={false} className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none w-full p-2.5" /><p className="text-xs text-white/50 mt-1">The credentials file stays on this machine. Do not paste private keys into Atlas.</p></div>
+    <div><label className="text-sm text-white font-semibold mb-2 block">Credentials JSON path (optional when ADC is configured)</label><input name="TTSGeminiCredentialsPath" value={credentialsPath} onChange={(event) => setCredentialsPath(event.target.value)} placeholder="C:\\Users\\you\\AppData\\Roaming\\gcloud\\application_default_credentials.json" autoComplete="off" spellCheck={false} className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none w-full p-2.5" /><p className="text-xs text-white/50 mt-1">The credentials file stays on this machine. Do not paste private keys into Atlas.</p></div>
     <div className="flex flex-col sm:flex-row gap-4">
       <div className="flex flex-col flex-1"><label className="text-sm text-white font-semibold mb-2">Region</label><select name="TTSGeminiLocation" defaultValue={settings?.TTSGeminiLocation || "eu"} className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg p-2.5"><option value="global">Global</option><option value="eu">European Union (recommended for lower latency)</option><option value="us">United States</option></select></div>
       <div className="flex flex-col flex-1"><label className="text-sm text-white font-semibold mb-2">TTS model</label><select name="TTSGeminiModel" defaultValue={settings?.TTSGeminiModel || "gemini-3.8-flash-lite-tts"} className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg p-2.5"><option value="gemini-3.8-flash-lite-tts">Gemini 3.8 Flash-Lite TTS (recommended · lower latency)</option><option value="gemini-3.8-flash-tts">Gemini 3.8 Flash TTS (higher fidelity)</option></select></div>
