@@ -10,7 +10,7 @@ function ModelPathField({ label, name, value, onChange, purpose, placeholder, di
       <div className="flex flex-col sm:flex-row gap-2">
         <input className={fieldClass} type="text" name={name} value={value || ""} placeholder={placeholder}
           autoComplete="off" spellCheck={false} disabled={disabled} onChange={onChange} />
-        {window.atlasDesktop?.selectFile && (
+        {purpose && window.atlasDesktop?.selectFile && (
           <button type="button" disabled={disabled}
             onClick={async () => {
               const selected = await window.atlasDesktop.selectFile(purpose);
