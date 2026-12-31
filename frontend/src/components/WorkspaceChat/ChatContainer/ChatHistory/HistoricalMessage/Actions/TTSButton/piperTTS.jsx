@@ -66,6 +66,7 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
     setSpeaking(false);
     setLoading(false);
     emitTtsEvent("atlas:tts-ended");
+    announcedRef.current = false;
   }
 
   function stopAndReset(notify = false) {
@@ -93,6 +94,7 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
   async function speakMessage({ brief = false } = {}) {
     if (speaking) {
       playerRef.current?.pause();
+      announcedRef.current = false;
       return;
     }
 
@@ -124,7 +126,11 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
           onChunk: (blobUrl) => {
             queueRef.current.push(blobUrl);
             setLoading(false);
-            if (nextIdxRef.current === 0 || waitingRef.current) playNext();
+            if (
+              nextIdxRef.current === 0 ||
+              waitingRef.current ||
+              playerRef.current?.paused
+            ) playNext();
           },
           onEnd: () => {
             streamDoneRef.current = true;
