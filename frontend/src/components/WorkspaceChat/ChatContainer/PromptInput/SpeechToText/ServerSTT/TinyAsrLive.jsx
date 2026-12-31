@@ -101,6 +101,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
   const [handsFree, setHandsFree] = useState(sharedHandsFree);
   const sessionRef = useRef(null);
   const handsFreeRef = useRef(sharedHandsFree);
+  const ttsSpeakingRef = useRef(false);
 
   const releaseAudio = useCallback((session) => {
     if (!session) return;
@@ -113,6 +114,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     session.mediaStream?.getTracks().forEach((track) => track.stop());
     setStream(null);
     setAudioLevel(0);
+    ttsSpeakingRef.current = false;
     setTtsSpeaking(false);
     setSessionReady(false);
   }, []);
@@ -174,7 +176,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     onLevel: setAudioLevel,
   });
 
-  const startListening = useCallback(async (duringTts = false) => {
+  const startListening = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
       showToast(t("chat_window.stt_unsupported"), "error");
       return;
@@ -203,7 +205,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
         ending: false,
         ready: false,
         final: false,
-        ttsSpeaking: duringTts,
+        ttsSpeaking: ttsSpeakingRef.current,
         ttsStarted: false,
         userSpoke: false,
         speechDetected: false,
@@ -213,7 +215,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
       };
       sessionRef.current = session;
       setStream(mediaStream);
-      setTtsSpeaking(duringTts);
+      setTtsSpeaking(ttsSpeakingRef.current);
       setSessionReady(false);
       setListening(true);
       setProcessing(false);
@@ -297,7 +299,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
             socket.close();
             if (handsFreeRef.current && !session.hasTranscript) {
               setTimeout(() => {
-                if (handsFreeRef.current && !sessionRef.current) startListening(false);
+                if (handsFreeRef.current && !sessionRef.current) startListening();
               }, 500);
             }
           }
@@ -358,6 +360,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
   useEffect(() => {
     const onTtsStarted = () => {
+      ttsSpeakingRef.current = true;
       setTtsSpeaking(true);
       if (sessionRef.current) {
         sessionRef.current.ttsSpeaking = true;
@@ -367,6 +370,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
       }
     };
     const onTtsEnded = () => {
+      ttsSpeakingRef.current = false;
       setTtsSpeaking(false);
       if (sessionRef.current) {
         sessionRef.current.ttsSpeaking = false;
@@ -380,7 +384,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
       // Keep the microphone armed while audio is prepared. The TTS button
       // requests a brief spoken readout while the full answer remains in chat.
-      startListening(true).catch((error) => {
+      startListening().catch((error) => {
         console.warn("Could not re-arm the hands-free microphone:", error);
       });
 
