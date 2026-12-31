@@ -152,7 +152,7 @@ function DemoVoiceSample({ voiceId }) {
         setLoading(true);
         const client = new PiperTTSClient({ voiceId });
         const blobUrl = await client.getAudioBlobForText(
-          "Hello, welcome to AnythingLLM!"
+          "Hello, welcome to Atlas!"
         );
         setAudioSrc(blobUrl);
         setLoading(false);
