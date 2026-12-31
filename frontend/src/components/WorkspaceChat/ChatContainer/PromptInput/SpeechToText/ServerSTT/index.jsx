@@ -1,25 +1,21 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Headphones } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
 import Appearance from "@/models/appearance";
 import System from "@/models/system";
 import showToast from "@/utils/toast";
 import MicButton from "../MicButton";
 import useSilenceDetector from "../useSilenceDetector";
+import { ASSISTANT_MESSAGE_COMPLETE_EVENT } from "@/components/contexts/TTSProvider";
 import TinyAsrLiveSTT from "./TinyAsrLive";
 
-const SILENCE_INTERVAL = 3_800; // Leave room for short pauses between words.
+const SILENCE_INTERVAL = 3_800;
 const MIME_CANDIDATES = [
   "audio/webm;codecs=opus",
   "audio/webm",
   "audio/ogg;codecs=opus",
 ];
 
-/**
- * Records mic audio with MediaRecorder and uploads it to the configured
- * server-side STT provider. Honors autoSubmitSttInput on completion.
- * @param {Object} props
- * @param {(command: Object) => void} props.sendCommand
- */
 export default function ServerSTT({ sendCommand, provider }) {
   return provider === "tinyasr" ? (
     <TinyAsrLiveSTT sendCommand={sendCommand} />
@@ -34,28 +30,40 @@ function BatchServerSTT({ sendCommand }) {
   const [processing, setProcessing] = useState(false);
   const [stream, setStream] = useState(null);
   const [audioLevel, setAudioLevel] = useState(0);
+  const [handsFree, setHandsFree] = useState(false);
   const recorderRef = useRef(null);
   const chunksRef = useRef([]);
+  const handsFreeRef = useRef(false);
+  const restartTimerRef = useRef(null);
+  const ttsActiveRef = useRef(false);
+  const startRef = useRef(null);
 
   const stopListening = useCallback(() => {
     const recorder = recorderRef.current;
     if (recorder && recorder.state !== "inactive") recorder.stop();
   }, []);
 
+  const onSpeech = useCallback(() => {
+    // Batch Whisper cannot safely distinguish the user's voice from assistant
+    // playback, so recording begins after TTS finishes rather than barge-in.
+  }, []);
+
   useSilenceDetector(listening ? stream : null, {
     onSilence: stopListening,
+    onSpeech,
     silenceMs: SILENCE_INTERVAL,
+    speechThreshold: 0.018,
     onLevel: setAudioLevel,
   });
 
-  const startListening = useCallback(async () => {
+  const startListening = useCallback(async (force = false) => {
+    if ((!handsFreeRef.current && !force) || recorderRef.current) return;
     if (!navigator.mediaDevices?.getUserMedia) {
       showToast(t("chat_window.stt_unsupported"), "error");
       return;
     }
 
     try {
-      // Explicitly request normal speech capture and automatic microphone gain.
       const audioStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -65,7 +73,6 @@ function BatchServerSTT({ sendCommand }) {
           sampleRate: { ideal: 48000 },
         },
       });
-
       const mimeType = MIME_CANDIDATES.find((candidate) =>
         MediaRecorder.isTypeSupported(candidate)
       );
@@ -77,11 +84,9 @@ function BatchServerSTT({ sendCommand }) {
       recorder.ondataavailable = (event) => {
         if (event.data?.size > 0) chunksRef.current.push(event.data);
       };
-
       recorder.onerror = (event) => {
         console.error("MediaRecorder error:", event.error || event);
       };
-
       recorder.onstop = async () => {
         audioStream.getTracks().forEach((track) => track.stop());
         setStream(null);
@@ -92,45 +97,114 @@ function BatchServerSTT({ sendCommand }) {
         const chunks = chunksRef.current;
         chunksRef.current = [];
         if (!chunks.length) {
+          setProcessing(false);
           showToast("Atlas did not receive any microphone audio. Check the selected input device.", "error", { clear: true });
           return;
         }
-
-        const blob = new Blob(chunks, {
-          type: recorder.mimeType || "audio/webm",
-        });
+        const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
         if (!blob.size) {
+          setProcessing(false);
           showToast("Atlas received an empty microphone recording. Please try again.", "error", { clear: true });
           return;
         }
-
         await uploadAndDispatch(
           blob,
           recorder.mimeType || blob.type,
           sendCommand,
           setProcessing,
-          t
+          t,
+          handsFreeRef.current
         );
+        if (handsFreeRef.current && !recorderRef.current) {
+          restartTimerRef.current = setTimeout(() => {
+            if (handsFreeRef.current && !recorderRef.current) startRef.current?.();
+          }, 700);
+        }
       };
 
       recorderRef.current = recorder;
       recorder.start(250);
       setStream(audioStream);
       setListening(true);
+      setProcessing(false);
     } catch (error) {
       console.error("Failed to start microphone:", error);
       showToast(t("chat_window.stt_mic_denied"), "error", { clear: true });
     }
   }, [sendCommand, t]);
 
+  startRef.current = () => startListening(true);
+
+  const toggleHandsFree = useCallback(() => {
+    const enabled = !handsFreeRef.current;
+    handsFreeRef.current = enabled;
+    setHandsFree(enabled);
+    window.dispatchEvent(new CustomEvent("atlas:tts-interrupt"));
+    if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
+    if (enabled) startListening(true);
+    else stopListening();
+  }, [startListening, stopListening]);
+
+  useEffect(() => {
+    const onTtsStarted = () => {
+      ttsActiveRef.current = true;
+      if (restartTimerRef.current) {
+        clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
+      }
+    };
+    const onTtsEnded = () => {
+      ttsActiveRef.current = false;
+      if (handsFreeRef.current && !recorderRef.current)
+        restartTimerRef.current = setTimeout(() => startRef.current?.(), 450);
+    };
+    const onAssistantComplete = () => {
+      if (!handsFreeRef.current) return;
+      if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
+      // TTS emits its start event shortly after the assistant message completes.
+      // If there is no spoken response, this fallback starts the next turn.
+      restartTimerRef.current = setTimeout(() => {
+        if (handsFreeRef.current && !ttsActiveRef.current && !recorderRef.current)
+          startRef.current?.();
+      }, 1800);
+    };
+    window.addEventListener("atlas:tts-started", onTtsStarted);
+    window.addEventListener("atlas:tts-ended", onTtsEnded);
+    window.addEventListener(ASSISTANT_MESSAGE_COMPLETE_EVENT, onAssistantComplete);
+    return () => {
+      window.removeEventListener("atlas:tts-started", onTtsStarted);
+      window.removeEventListener("atlas:tts-ended", onTtsEnded);
+      window.removeEventListener(ASSISTANT_MESSAGE_COMPLETE_EVENT, onAssistantComplete);
+      if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
+      handsFreeRef.current = false;
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+    };
+  }, []);
+
   return (
-    <MicButton
-      listening={listening}
-      processing={processing}
-      audioLevel={audioLevel}
-      onStart={startListening}
-      onStop={stopListening}
-    />
+    <div className="flex items-center gap-x-1.5">
+      <MicButton
+        listening={listening}
+        processing={processing}
+        audioLevel={audioLevel}
+        onStart={() => startListening(true)}
+        onStop={stopListening}
+      />
+      <button
+        type="button"
+        onClick={toggleHandsFree}
+        aria-label={handsFree ? "Turn off hands-free voice conversation" : "Turn on hands-free voice conversation"}
+        aria-pressed={handsFree}
+        title={handsFree ? "Hands-free voice conversation is on" : "Enable hands-free voice conversation"}
+        className={"h-8 w-8 rounded-full border flex items-center justify-center transition-colors " +
+          (handsFree
+            ? "border-purple-400/50 bg-purple-500/15 text-purple-200"
+            : "border-zinc-700 light:border-slate-300 text-zinc-400 light:text-slate-500 hover:text-white")}
+      >
+        <Headphones size={16} weight={handsFree ? "fill" : "regular"} />
+      </button>
+    </div>
   );
 }
 
@@ -139,41 +213,31 @@ async function uploadAndDispatch(
   mimeType,
   sendCommand,
   setProcessing,
-  t
+  t,
+  autoSubmit = false
 ) {
   setProcessing(true);
   try {
     const extension = String(mimeType || blob.type).toLowerCase().includes("ogg")
       ? "ogg"
       : "webm";
-    const { text, error } = await System.transcribeAudio(
-      blob,
-      `audio.${extension}`
-    );
-
+    const { text, error } = await System.transcribeAudio(blob, `audio.${extension}`);
     if (error) {
-      showToast(t("chat_window.stt_transcription_failed", { error }), "error", {
-        clear: true,
-      });
+      showToast(t("chat_window.stt_transcription_failed", { error }), "error", { clear: true });
       return;
     }
     if (!text?.trim()) {
       showToast("Whisper.cpp returned an empty transcript. Please try speaking again.", "error", { clear: true });
       return;
     }
-
     sendCommand({
       text: text.trim(),
-      autoSubmit: !!Appearance.get("autoSubmitSttInput"),
+      autoSubmit: autoSubmit || !!Appearance.get("autoSubmitSttInput"),
       writeMode: "append",
     });
   } catch (error) {
     console.error("Audio transcription request failed:", error);
-    showToast(
-      t("chat_window.stt_transcription_failed", { error: error.message }),
-      "error",
-      { clear: true }
-    );
+    showToast(t("chat_window.stt_transcription_failed", { error: error.message }), "error", { clear: true });
   } finally {
     setProcessing(false);
   }
