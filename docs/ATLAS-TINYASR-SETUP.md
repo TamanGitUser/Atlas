@@ -1,49 +1,36 @@
 # Atlas TinyASR setup (Windows)
 
-TinyASR is an optional local speech-to-text engine. The Atlas installer contains the small native runtime only; **the language models are downloaded separately** and remain outside the installer.
+TinyASR is an optional local speech-to-text engine. Atlas includes the native runtime only; language model files are downloaded separately and remain outside the installer.
 
-## 1. Download the Kurdish files
+## 1. Download the complete model collection
 
-Create a folder such as `D:\dev\tools\tinyasr`, then download these three files into it:
+1. Create a folder such as `D:\\dev\\tools\\tinyasr\\models`.
+2. Open the official latest model collection:
+   [Download All Language Models for Tiny ASR](https://huggingface.co/TelegramMessenger/TinyASR/tree/main/models)
+3. Download every `.tzf.gz` language pack, plus `silero_vad.onnx.gz` and `tinylid.bin.gz`, into that same folder.
 
-| File | Purpose | Approximate download |
-| --- | --- | ---: |
-| [ku.tzf.gz](https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/ku.tzf.gz) | Kurdish Sorani + Kurmanji recognition model | 36.8 MB |
-| [silero_vad.onnx.gz](https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/silero_vad.onnx.gz) | Voice activity detection | 1.94 MB |
-| [tinylid.bin.gz](https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/tinylid.bin.gz) | Automatic spoken-language detection | 3.88 MB |
-
-The three downloads total about 42.6 MB. Keep the `.gz` files compressed; Atlas expands them into its temporary model cache when first used. You do not need to extract them manually.
-
-Official model repository: https://huggingface.co/TelegramMessenger/TinyASR
-Official source and Apache-2.0 license: https://github.com/dkaraush/tinyasr
+The complete collection is currently about 1.36 GB. Keep the files compressed; Atlas expands the required files into its temporary cache. Do not extract them manually.
 
 ## 2. Configure Atlas
 
 1. Install and open Atlas.
 2. Open **Settings → Audio → Speech-to-text Preference**.
-3. Select **TinyASR (Local, Kurdish)**.
-4. Set the three paths to the downloaded files, for example:
-   - `D:\dev\tools\tinyasr\ku.tzf.gz`
-   - `D:\dev\tools\tinyasr\silero_vad.onnx.gz`
-   - `D:\dev\tools\tinyasr\tinylid.bin.gz`
-5. Choose **Automatic detection** or explicitly select **Kurdish — Sorani** / **Kurdish — Kurmanji**.
-6. Save changes and test the microphone.
+3. Select **TinyASR (Local)**.
+4. Set **Folder containing all TinyASR language packs** to the folder containing all downloaded `.tzf.gz` files.
+5. Set the Silero VAD and TinyLID fields to the matching `silero_vad.onnx.gz` and `tinylid.bin.gz` files in that folder.
+6. Save changes.
 
-The Kurdish model pack contains both Sorani and Kurmanji. TinyLID chooses between the languages supported by the selected model pack. For a reliable test, speak a full sentence rather than a one-word clip. You can choose a dialect manually if automatic detection picks the wrong one.
+Atlas identifies the spoken language automatically, then loads the matching language pack from the folder. There is no spoken-language selector. Recognition is limited to languages for which the corresponding pack has been downloaded.
 
-## 3. Installer size and model storage
+## 3. Storage and performance
 
-Atlas does **not** bundle the 42.6 MB model downloads. The Windows build compiles and packages only the TinyASR runtime executable, so the installer should grow by only a small amount (the runtime binary), not by the language models. The existing roughly 650 MB installer is largely the desktop runtime and packaged services; it is not a reason to add model weights to the setup file.
+Atlas does not bundle model weights in the Windows installer. It reads the downloaded files from the folder you selected and keeps its unpacked cache under the Windows temporary directory. The installer therefore remains much smaller than the full model collection.
 
-Model files are read from the paths you select. They are not copied into the Atlas installation folder or into the installer. Atlas creates an uncompressed cache under the Windows temporary directory for inference.
-
-## 4. Other languages
-
-The Kurdish pack is the one to use for Sorani and Kurmanji. TinyASR publishes separate packs for other languages; select a matching pack before choosing that language. For example, Persian uses [fa.tzf.gz](https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/fa.tzf.gz), and English is included in [en-ru-uk.tzf.gz](https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/en-ru-uk.tzf.gz).
+All packs are scanned to build the language-to-model map. Only the pack selected by TinyLID is kept loaded for transcription. The first TinyASR session can take longer while Atlas scans the collection and prepares its cache.
 
 ## Troubleshooting
 
-- If Atlas says a model file cannot be found, check the full path and confirm the downloaded file is still named `.gz`.
-- Automatic detection needs all three files. Manual Sorani/Kurmanji selection needs the Kurdish model and Silero VAD; TinyLID is optional in manual mode.
-- If the transcript is empty, check the microphone input level and try selecting the dialect manually.
-- TinyASR runs locally. The selected audio is not sent to Telegram or a cloud transcription service.
+- If Atlas reports that no language packs were found, make sure the selected folder directly contains the `.tzf.gz` files (not just another nested folder).
+- Automatic language detection requires both `tinylid.bin.gz` and `silero_vad.onnx.gz`.
+- If a language is not recognized, confirm its corresponding pack is present in the selected folder.
+- TinyASR runs locally. Microphone audio is not sent to a cloud transcription service.
