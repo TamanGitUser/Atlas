@@ -52,6 +52,26 @@ const {
   workspaceDeletionProtection,
 } = require("../utils/middleware/workspaceDeletionProtection");
 
+function briefSpokenReadout(text, maxChars = 360) {
+  const normalized = String(text || "").replace(/\\s+/g, " ").trim();
+  if (!normalized) return "";
+  const sentences = normalized.match(/[^.!?؟。]+[.!?؟。]?/g) || [normalized];
+  let spoken = "";
+  for (const rawSentence of sentences) {
+    const sentence = rawSentence.trim();
+    if (!sentence) continue;
+    const candidate = spoken ? `${spoken} ${sentence}` : sentence;
+    if (candidate.length <= maxChars) spoken = candidate;
+    else if (!spoken) {
+      const clipped = sentence.slice(0, maxChars);
+      const lastSpace = clipped.lastIndexOf(" ");
+      spoken = clipped.slice(0, lastSpace > 180 ? lastSpace : maxChars).replace(/[,:;\\-–—]+$/, "") + "…";
+    }
+    break;
+  }
+  return spoken || normalized.slice(0, maxChars);
+}
+
 function workspaceEndpoints(app) {
   if (!app) return;
 
@@ -723,7 +743,11 @@ function workspaceEndpoints(app) {
         if (!wsChat) return response.sendStatus(404);
 
         const chatResponse = safeJsonParse(wsChat.response, null);
-        const text = messageToSpeech(chatResponse?.text);
+        const fullText = messageToSpeech(chatResponse?.text);
+        const text =
+          request.query?.mode === "brief"
+            ? briefSpokenReadout(fullText)
+            : fullText;
         if (!text) return response.sendStatus(204).end();
 
         const TTSProvider = getTTSProvider();
