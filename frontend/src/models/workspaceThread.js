@@ -98,7 +98,8 @@ const WorkspaceThread = {
     message,
     handleChat,
     attachments = [],
-    reasoningEffort = null
+    reasoningEffort = null,
+    voiceMode = false
   ) {
     const ctrl = new AbortController();
 
@@ -117,7 +118,7 @@ const WorkspaceThread = {
         `${API_BASE}/workspace/${workspaceSlug}/thread/${threadSlug}/stream-chat`,
         {
           method: "POST",
-          body: JSON.stringify({ message, attachments, reasoningEffort }),
+          body: JSON.stringify({ message, attachments, reasoningEffort, voiceMode }),
           headers: baseHeaders(),
           signal: ctrl.signal,
           openWhenHidden: true,
