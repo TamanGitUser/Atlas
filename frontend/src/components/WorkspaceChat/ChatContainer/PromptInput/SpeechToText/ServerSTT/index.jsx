@@ -213,7 +213,10 @@ function BatchServerSTT({ sendCommand }) {
         listening={listening}
         processing={processing}
         audioLevel={audioLevel}
-        onStart={() => startListening(true)}
+        onStart={() => {
+          window.dispatchEvent(new CustomEvent("atlas:tts-interrupt"));
+          startListening(true);
+        }}
         onStop={stopListening}
       />
       <button
