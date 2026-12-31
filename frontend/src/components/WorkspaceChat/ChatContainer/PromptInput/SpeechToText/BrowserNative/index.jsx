@@ -1,4 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Headphones } from "@phosphor-icons/react";
+import { ASSISTANT_MESSAGE_COMPLETE_EVENT } from "@/components/contexts/TTSProvider";
 import "regenerator-runtime"; //required polyfill for speech recognition;
 import SpeechRecognition, {
   useSpeechRecognition,
@@ -7,7 +9,7 @@ import Appearance from "@/models/appearance";
 import MicButton from "../MicButton";
 
 let timeout;
-const SILENCE_INTERVAL = 3_200; // wait in seconds of silence before closing.
+const SILENCE_INTERVAL = 3_200;
 
 /**
  * Browser-native speech-to-text using the Web Speech API.
@@ -17,6 +19,9 @@ const SILENCE_INTERVAL = 3_200; // wait in seconds of silence before closing.
  */
 export default function BrowserNativeSTT({ sendCommand }) {
   const previousTranscriptRef = useRef("");
+  const handsFreeRef = useRef(false);
+  const [handsFree, setHandsFree] = useState(false);
+  const [ttsActive, setTtsActive] = useState(false);
   const {
     transcript,
     listening,
@@ -28,8 +33,9 @@ export default function BrowserNativeSTT({ sendCommand }) {
     clearTranscriptOnListen: true,
   });
 
-  function startSTTSession() {
-    if (!isMicrophoneAvailable) {
+  function startSTTSession(force = false) {
+    if (!handsFreeRef.current && !force) return;
+    if (ttsActive || !isMicrophoneAvailable) {
       alert(
         "AnythingLLM does not have access to microphone. Please enable for this site to use this feature."
       );
@@ -49,7 +55,7 @@ export default function BrowserNativeSTT({ sendCommand }) {
 
     // If auto submit is enabled, send an empty string to the chat window to submit the current transcript
     // since every chunk of text should have been streamed to the chat window by now.
-    if (Appearance.get("autoSubmitSttInput")) {
+    if (handsFreeRef.current || Appearance.get("autoSubmitSttInput")) {
       sendCommand({
         text: "",
         autoSubmit: true,
@@ -80,12 +86,92 @@ export default function BrowserNativeSTT({ sendCommand }) {
     }
   }, [transcript, listening]);
 
+  const toggleHandsFree = () => {
+    const enabled = !handsFreeRef.current;
+    handsFreeRef.current = enabled;
+    setHandsFree(enabled);
+    window.__atlasHandsFreeVoiceActive = enabled;
+    window.dispatchEvent(new CustomEvent("atlas:tts-interrupt"));
+    if (timeout) clearTimeout(timeout);
+    if (enabled) startSTTSession(true);
+    else endSTTSession();
+  };
+
+  useEffect(() => {
+    const onTtsStarted = () => {
+      setTtsActive(true);
+      SpeechRecognition.stopListening();
+      if (timeout) clearTimeout(timeout);
+    };
+    const onTtsEnded = () => {
+      setTtsActive(false);
+      if (handsFreeRef.current) setTimeout(() => startSTTSession(true), 450);
+    };
+    const onAssistantComplete = (event) => {
+      if (!handsFreeRef.current) return;
+      const chatId = String(event?.detail?.chatId || "").replace(/["\\]/g, "");
+      if (!chatId) return;
+      let attempts = 0;
+      const playResponse = () => {
+        if (!handsFreeRef.current) return;
+        const button = document.querySelector(
+          '[data-auto-play-chat-id="' + chatId + '"]'
+        );
+        if (button) {
+          const alreadyPlaying =
+            button.dataset.ttsLoading === "true" ||
+            button.dataset.ttsSpeaking === "true";
+          if (!alreadyPlaying) {
+            window.dispatchEvent(
+              new CustomEvent("atlas:tts-play-chat", {
+                detail: { chatId, brief: true },
+              })
+            );
+          }
+          return;
+        }
+        if (++attempts < 24) setTimeout(playResponse, 250);
+        else if (handsFreeRef.current) startSTTSession(true);
+      };
+      setTimeout(playResponse, 350);
+    };
+    window.addEventListener("atlas:tts-started", onTtsStarted);
+    window.addEventListener("atlas:tts-ended", onTtsEnded);
+    window.addEventListener(ASSISTANT_MESSAGE_COMPLETE_EVENT, onAssistantComplete);
+    return () => {
+      window.removeEventListener("atlas:tts-started", onTtsStarted);
+      window.removeEventListener("atlas:tts-ended", onTtsEnded);
+      window.removeEventListener(ASSISTANT_MESSAGE_COMPLETE_EVENT, onAssistantComplete);
+      handsFreeRef.current = false;
+      window.__atlasHandsFreeVoiceActive = false;
+      SpeechRecognition.stopListening();
+    };
+  }, []);
+
   if (!browserSupportsSpeechRecognition) return null;
   return (
-    <MicButton
-      listening={listening}
-      onStart={startSTTSession}
-      onStop={endSTTSession}
-    />
+    <div className="flex items-center gap-x-1.5">
+      <MicButton
+        listening={listening}
+        onStart={() => {
+          window.dispatchEvent(new CustomEvent("atlas:tts-interrupt"));
+          startSTTSession(true);
+        }}
+        onStop={endSTTSession}
+      />
+      <button
+        type="button"
+        onClick={toggleHandsFree}
+        aria-label={handsFree ? "Turn off hands-free voice conversation" : "Turn on hands-free voice conversation"}
+        aria-pressed={handsFree}
+        title={handsFree ? "Hands-free voice conversation is on" : "Enable hands-free voice conversation"}
+        className={"h-8 w-8 rounded-full border flex items-center justify-center transition-colors " +
+          (handsFree
+            ? "border-purple-400/50 bg-purple-500/15 text-purple-200"
+            : "border-zinc-700 light:border-slate-300 text-zinc-400 light:text-slate-500 hover:text-white")}
+      >
+        <Headphones size={16} weight={handsFree ? "fill" : "regular"} />
+      </button>
+    </div>
   );
 }
