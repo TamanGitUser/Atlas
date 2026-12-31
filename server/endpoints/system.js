@@ -658,6 +658,23 @@ function systemEndpoints(app) {
   );
 
   app.get(
+    "/system/local-gemini-tts-config",
+    [validatedRequest, flexUserRoleValid([ROLES.admin])],
+    async (_request, response) => {
+      try {
+        // Credential file paths are host-local configuration and are returned
+        // only to a single-user instance or a multi-user administrator.
+        return response.status(200).json({
+          credentialsPath: process.env.TTS_GEMINI_CREDENTIALS_PATH || "",
+        });
+      } catch (error) {
+        console.error("Failed to read Gemini TTS configuration:", error);
+        return response.sendStatus(500).end();
+      }
+    }
+  );
+
+  app.get(
     "/system/local-tinyasr-config",
     [validatedRequest, flexUserRoleValid([ROLES.admin])],
     async (_request, response) => {
