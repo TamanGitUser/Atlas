@@ -207,66 +207,166 @@ fn model_for_language<'a>(catalog: &'a [(std::path::PathBuf, Vec<String>)], lang
         .unwrap_or_else(|| fail(format!("No downloaded TinyASR model pack supports detected language {language}.")))
 }
 
+fn transcribe_window(
+    audio: &[f32],
+    start_sample: usize,
+    commit_from: usize,
+    commit_to: usize,
+    language: &str,
+    catalog: &[(std::path::PathBuf, Vec<String>)],
+    vad_path: &str,
+    loaded_models: &mut Option<(std::path::PathBuf, Models)>,
+    committed: &mut String,
+    languages_used: &mut Vec<String>,
+) {
+    let model_path = model_for_language(catalog, language).to_path_buf();
+    if loaded_models.as_ref().map(|(path, _)| path != &model_path).unwrap_or(true) {
+        let mut models = Models::load_file(&model_path, vad_path)
+            .unwrap_or_else(|e| fail(format!("Could not load model for {language}: {e}")));
+        models.set_threads(std::thread::available_parallelism().map(|n| n.get().min(4)).unwrap_or(2));
+        *loaded_models = Some((model_path.clone(), models));
+    }
+    let models = &loaded_models.as_ref().unwrap().1;
+    let mut transcription = Transcription::new(models, language, 1)
+        .unwrap_or_else(|e| fail(format!("TinyASR does not support detected language {language}: {e}")));
+    transcription.push(audio);
+    transcription.finish();
+
+    for piece in transcription {
+        for word in piece {
+            let midpoint = start_sample
+                + (((word.start.max(0.0) + word.end.max(0.0)) * 0.5 * 16_000.0) as usize);
+            if midpoint < commit_from || midpoint >= commit_to { continue; }
+            if !committed.is_empty() && !word.join { committed.push(' '); }
+            committed.push_str(&word.text);
+        }
+    }
+    if !languages_used.iter().any(|used| used == language) {
+        languages_used.push(language.to_string());
+    }
+}
+
+fn detect_window_language(
+    detector: &lid::Model,
+    audio: &[f32],
+    supported_refs: &[&str],
+    previous: Option<&str>,
+) -> Option<String> {
+    detector.detect(audio, supported_refs)
+        .map(|(language, _)| language)
+        .or_else(|| previous.map(str::to_string))
+}
+
 fn stream_main(args: &[String]) {
+    // Re-detect language on overlapping windows instead of locking the whole
+    // recording to the first language. A 3 s analysis window advances by 1.5 s.
+    const WINDOW: usize = 3 * 16_000;
+    const HOP: usize = WINDOW / 2;
+
     let model_dir = optional_arg(args, "--models-dir");
     let model_file = optional_arg(args, "--model");
     let vad_path = arg(args, "--vad");
-    let lid_path = optional_arg(args, "--lid");
-    let vad_bytes = fs::read(&vad_path).unwrap_or_else(|e| fail(format!("Cannot read Silero VAD model: {e}")));
+    let lid_path = arg(args, "--lid")
+        .unwrap_or_else(|| fail("Automatic language detection requires the TinyLID model file."));
+    let vad_bytes = fs::read(&vad_path)
+        .unwrap_or_else(|e| fail(format!("Cannot read Silero VAD model: {e}")));
     let catalog = model_catalog(model_dir.as_deref(), model_file.as_deref(), &vad_path);
     let supported = supported_languages(&catalog);
-    let lid_file = lid_path.unwrap_or_else(|| fail("Automatic language detection requires the TinyLID model file."));
-    let mut detector = lid::Model::from_bytes(&fs::read(lid_file).unwrap_or_else(|e| fail(format!("Cannot read TinyLID model: {e}"))))
-        .unwrap_or_else(|e| fail(format!("TinyLID model load failed: {e}")));
-    detector.set_vad(&vad_bytes).unwrap_or_else(|e| fail(format!("TinyLID VAD setup failed: {e}")));
     let supported_refs = supported.iter().map(|lang| lang.as_str()).collect::<Vec<_>>();
-    let mut input = io::stdin();
-    let mut initial_bytes = Vec::new();
-    let mut buf = [0u8; 8192];
-    let mut bytes_since_check = 0usize;
-    let selected_language = loop {
-        let n = input.read(&mut buf).unwrap_or_else(|e| fail(format!("Could not read live audio: {e}")));
-        if n == 0 { fail("Live audio ended before TinyLID could detect a supported language."); }
-        initial_bytes.extend_from_slice(&buf[..n]);
-        bytes_since_check += n;
-        if initial_bytes.len() > 320000 {
-            let excess = initial_bytes.len() - 320000;
-            let remove = (excess + 1) & !1;
-            initial_bytes.drain(..remove.min(initial_bytes.len()));
-        }
-        if initial_bytes.len() >= 32000 && bytes_since_check >= 16000 {
-            bytes_since_check = 0;
-            let samples = bytes_to_samples(&initial_bytes);
-            if let Some((lang, _)) = detector.detect(&samples, &supported_refs) {
-                break lang;
-            }
-        }
-    };
-    let selected_path = model_for_language(&catalog, &selected_language);
-    let mut models = Models::load_file(selected_path, &vad_path)
-        .unwrap_or_else(|e| fail(format!("Could not load model for {selected_language}: {e}")));
-    models.set_threads(std::thread::available_parallelism().map(|n| n.get().min(4)).unwrap_or(2));
-    let mut session = Session::new(&models, &selected_language, Options::default())
-        .unwrap_or_else(|e| fail(format!("TinyASR does not support detected language {selected_language}: {e}")));
-    let mut committed = String::new();
-    let mut partial = String::new();
-    handle_stream_events(session.push(&bytes_to_samples(&initial_bytes)), &mut committed, &mut partial);
+    let mut detector = lid::Model::from_bytes(
+        &fs::read(&lid_path).unwrap_or_else(|e| fail(format!("Cannot read TinyLID model: {e}")))
+    ).unwrap_or_else(|e| fail(format!("TinyLID model load failed: {e}")));
+    detector.set_vad(&vad_bytes)
+        .unwrap_or_else(|e| fail(format!("TinyLID VAD setup failed: {e}")));
 
+    let mut input = io::stdin();
+    let mut buf = [0u8; 8192];
     let mut carry: Option<u8> = None;
+    let mut audio = Vec::<f32>::new();
+    let mut next_start = 0usize;
+    let mut committed_until = 0usize;
+    let mut committed = String::new();
+    let mut languages_used = Vec::new();
+    let mut loaded_models: Option<(std::path::PathBuf, Models)> = None;
+    let mut last_language: Option<String> = None;
+
     loop {
         let n = input.read(&mut buf).unwrap_or_else(|e| fail(format!("Could not read live audio: {e}")));
         if n == 0 { break; }
+
         let mut bytes = Vec::with_capacity(n + 1);
         if let Some(byte) = carry.take() { bytes.push(byte); }
         bytes.extend_from_slice(&buf[..n]);
         if bytes.len() % 2 == 1 { carry = bytes.pop(); }
-        let samples = bytes_to_samples(&bytes);
-        if !samples.is_empty() {
-            handle_stream_events(session.push(&samples), &mut committed, &mut partial);
+        audio.extend(bytes_to_samples(&bytes));
+
+        while audio.len() >= next_start + WINDOW {
+            let end = next_start + WINDOW;
+            let detection_audio = if committed_until == 0 {
+                &audio[..end.min(audio.len())]
+            } else {
+                &audio[next_start..end]
+            };
+            let language = detect_window_language(
+                &detector,
+                detection_audio,
+                &supported_refs,
+                last_language.as_deref(),
+            );
+            let Some(language) = language else {
+                // Give TinyLID a little more speech context before making the
+                // first language decision (e.g. a pause at the start).
+                if committed_until == 0 { break; }
+                next_start += HOP;
+                continue;
+            };
+
+            let commit_to = (next_start + HOP).min(audio.len());
+            transcribe_window(
+                &audio[next_start..end],
+                next_start,
+                committed_until,
+                commit_to,
+                &language,
+                &catalog,
+                &vad_path,
+                &mut loaded_models,
+                &mut committed,
+                &mut languages_used,
+            );
+            committed_until = commit_to;
+            last_language = Some(language);
+            emit_transcript(&committed, "", false);
+            next_start += HOP;
         }
     }
-    handle_stream_events(session.finish(), &mut committed, &mut partial);
-    emit_transcript(&committed, &partial, true);
+
+    if !audio.is_empty() {
+        let start = audio.len().saturating_sub(WINDOW);
+        let tail = &audio[start..];
+        let language = detect_window_language(
+            &detector,
+            tail,
+            &supported_refs,
+            last_language.as_deref(),
+        ).or_else(|| {
+            detector.detect(&audio, &supported_refs).map(|(language, _)| language)
+        }).unwrap_or_else(|| fail("TinyLID could not identify a supported language in the recording."));
+        transcribe_window(
+            tail,
+            start,
+            committed_until,
+            audio.len(),
+            &language,
+            &catalog,
+            &vad_path,
+            &mut loaded_models,
+            &mut committed,
+            &mut languages_used,
+        );
+    }
+
+    emit_transcript(&committed, "", true);
 }
 
 
@@ -277,27 +377,93 @@ fn main() {
     let model_dir = optional_arg(&args, "--models-dir");
     let model_file = optional_arg(&args, "--model");
     let vad_path = arg(&args, "--vad");
-    let lid_path = optional_arg(&args, "--lid");
+    let lid_path = optional_arg(&args, "--lid")
+        .unwrap_or_else(|| fail("Automatic language detection requires the TinyLID model file."));
     let audio = read_wav(&audio_path);
     if audio.is_empty() { fail("WAV contains no audio samples."); }
     let vad = fs::read(&vad_path).unwrap_or_else(|e| fail(format!("Cannot read Silero VAD model: {e}")));
     let catalog = model_catalog(model_dir.as_deref(), model_file.as_deref(), &vad_path);
     let supported = supported_languages(&catalog);
-    let selected_language = detect_language(&audio, &vad, lid_path, &supported);
-    let selected_path = model_for_language(&catalog, &selected_language);
-    let mut models = Models::load_file(selected_path, &vad_path)
-        .unwrap_or_else(|e| fail(format!("Could not load model for {selected_language}: {e}")));
-    models.set_threads(std::thread::available_parallelism().map(|n| n.get().min(4)).unwrap_or(2));
-    let mut transcription = Transcription::new(&models, &selected_language, 1)
-        .unwrap_or_else(|e| fail(format!("TinyASR does not support detected language {selected_language}: {e}")));
-    transcription.push(&audio);
-    transcription.finish();
-    let mut text = String::new();
-    for piece in transcription {
-        for word in piece {
-            if !text.is_empty() && !word.join { text.push(' '); }
-            text.push_str(&word.text);
-        }
+    let supported_refs = supported.iter().map(|lang| lang.as_str()).collect::<Vec<_>>();
+    let mut detector = lid::Model::from_bytes(
+        &fs::read(&lid_path).unwrap_or_else(|e| fail(format!("Cannot read TinyLID model: {e}")))
+    ).unwrap_or_else(|e| fail(format!("TinyLID model load failed: {e}")));
+    detector.set_vad(&vad).unwrap_or_else(|e| fail(format!("TinyLID VAD setup failed: {e}")));
+
+    const WINDOW: usize = 3 * 16_000;
+    const HOP: usize = WINDOW / 2;
+    let mut committed = String::new();
+    let mut committed_until = 0usize;
+    let mut next_start = 0usize;
+    let mut languages_used = Vec::new();
+    let mut loaded_models: Option<(std::path::PathBuf, Models)> = None;
+    let mut last_language: Option<String> = None;
+
+    while next_start + WINDOW <= audio.len() {
+        let window = &audio[next_start..next_start + WINDOW];
+        let language = detect_window_language(
+            &detector,
+            window,
+            &supported_refs,
+            last_language.as_deref(),
+        );
+        let Some(language) = language else {
+            if last_language.is_none() {
+                let probe_end = (next_start + WINDOW + HOP).min(audio.len());
+                if let Some((detected, _)) = detector.detect(&audio[..probe_end], &supported_refs) {
+                    last_language = Some(detected);
+                }
+            }
+            if last_language.is_none() {
+                next_start += HOP;
+                continue;
+            }
+            last_language.clone().unwrap()
+        };
+        let commit_to = (next_start + HOP).min(audio.len());
+        transcribe_window(
+            window,
+            next_start,
+            committed_until,
+            commit_to,
+            &language,
+            &catalog,
+            &vad_path,
+            &mut loaded_models,
+            &mut committed,
+            &mut languages_used,
+        );
+        committed_until = commit_to;
+        last_language = Some(language);
+        next_start += HOP;
     }
-    println!("{{\"language\":\"{}\",\"text\":\"{}\"}}", json_escape(&selected_language), json_escape(text.trim()));
+
+    let tail_start = audio.len().saturating_sub(WINDOW);
+    let tail = &audio[tail_start..];
+    let final_language = detect_window_language(
+        &detector,
+        tail,
+        &supported_refs,
+        last_language.as_deref(),
+    ).or_else(|| detector.detect(&audio, &supported_refs).map(|(language, _)| language))
+      .unwrap_or_else(|| fail("TinyLID could not identify a supported language in the recording."));
+    transcribe_window(
+        tail,
+        tail_start,
+        committed_until,
+        audio.len(),
+        &final_language,
+        &catalog,
+        &vad_path,
+        &mut loaded_models,
+        &mut committed,
+        &mut languages_used,
+    );
+
+    let language_label = if languages_used.is_empty() {
+        final_language
+    } else {
+        languages_used.join("+")
+    };
+    println!("{{\"language\":\"{}\",\"text\":\"{}\"}}", json_escape(&language_label), json_escape(committed.trim()));
 }
