@@ -12,7 +12,7 @@ const SILENCE_INTERVAL = 3800;
 const TARGET_RATE = 16000;
 const PRE_ROLL_FRAMES = 7;
 const LOOPBACK_DEVICE_RE =
-  /(stereo\\s*mix|loopback|what\\s*u\\s*hear|wave\\s*out|system\\s*audio|monitor(?:\\s+of)?|virtual\\s*audio\\s*cable|cable\\s*output|voicemeeter\\s*input|blackhole)/i;
+  /(stereo\s*mix|loopback|what\s*u\s*hear|wave\s*out|system\s*audio|monitor(?:\s+of)?|virtual\s*audio\s*cable|cable\s*output|voicemeeter\s*input|blackhole)/i;
 const MICROPHONE_CONSTRAINTS = {
   echoCancellation: true,
   noiseSuppression: true,
@@ -48,7 +48,7 @@ async function getMicrophoneStream() {
   );
   const preferredMicrophone =
     microphoneDevices.find((device) =>
-      /(microphone|\\bmic\\b|headset|array|usb)/i.test(device.label)
+      /(microphone|\bmic\b|headset|array|usb)/i.test(device.label)
     ) || microphoneDevices[0];
 
   stream.getTracks().forEach((audioTrack) => audioTrack.stop());
