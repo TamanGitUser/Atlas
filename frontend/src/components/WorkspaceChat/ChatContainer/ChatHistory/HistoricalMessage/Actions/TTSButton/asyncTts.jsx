@@ -32,6 +32,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
   const playerRef = useRef(null);
   const streamRef = useRef(null);
   const fallbackUtteranceRef = useRef(null);
+  const speakMessageRef = useRef(null);
   const [speaking, setSpeaking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [audioSrc, setAudioSrc] = useState(null);
@@ -217,6 +218,8 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
     }
   }
 
+  speakMessageRef.current = speakMessage;
+
   useEffect(() => {
     const player = playerRef.current;
     if (player) {
@@ -247,7 +250,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
       };
       const playChat = (event) => {
         if (String(event?.detail?.chatId) !== String(chatId)) return;
-        speakMessage({ brief: Boolean(event?.detail?.brief) });
+        speakMessageRef.current?.({ brief: Boolean(event?.detail?.brief) });
       };
       window.addEventListener("atlas:tts-interrupt", interrupt);
       window.addEventListener("atlas:tts-play-chat", playChat);
