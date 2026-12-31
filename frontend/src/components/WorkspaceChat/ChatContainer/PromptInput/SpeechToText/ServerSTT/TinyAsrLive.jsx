@@ -126,13 +126,11 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
   const onSpeechDetected = useCallback(() => {
     const session = sessionRef.current;
-    if (!session || session.ending) return;
+    if (!session || session.ending || session.ttsSpeaking) return;
+    // Do not treat the assistant's own speaker output or desktop playback as
+    // a user interruption. Hands-free listens again after TTS has ended.
     session.userSpoke = true;
     session.speechDetected = true;
-    if (session.ttsSpeaking) {
-      session.ttsSpeaking = false;
-      window.dispatchEvent(new CustomEvent("atlas:tts-interrupt"));
-    }
     // Retain a brief pre-roll so VAD confirmation does not clip the first word.
     const bufferedAudio = session.preRoll.splice(0);
     for (const pcm of bufferedAudio) {
