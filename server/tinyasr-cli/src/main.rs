@@ -51,9 +51,9 @@ fn json_escape(value: &str) -> String {
         match c {
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
+            '\n' => out.push_str("\n"),
             '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
+            '\t' => out.push_str("\t"),
             c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
         }
@@ -107,11 +107,11 @@ fn model_catalog(model_dir: Option<&str>, model_file: Option<&str>, vad_path: &s
     if let Some(cache) = cache_path.as_ref() {
         if let Ok(contents) = fs::read_to_string(cache) {
             let mut lines = contents.lines();
-            let expected_header = format!("#atlas-language-index-v2\\t{fingerprint}");
+            let expected_header = format!("#atlas-language-index-v2\t{fingerprint}");
             if lines.next() == Some(expected_header.as_str()) {
                 let mut grouped: std::collections::BTreeMap<std::path::PathBuf, Vec<String>> = std::collections::BTreeMap::new();
                 for line in lines {
-                    if let Some((filename, language)) = line.split_once('\\t') {
+                    if let Some((filename, language)) = line.split_once('\t') {
                         let path = std::path::Path::new(model_dir.unwrap()).join(filename);
                         if path.is_file() {
                             grouped.entry(path).or_default().push(language.to_string());
@@ -126,7 +126,7 @@ fn model_catalog(model_dir: Option<&str>, model_file: Option<&str>, vad_path: &s
     }
 
     let mut catalog = Vec::new();
-    let mut cache_contents = format!("#atlas-language-index-v2\\t{fingerprint}\\n");
+    let mut cache_contents = format!("#atlas-language-index-v2\t{fingerprint}\n");
     for path in paths {
         let models = Models::load_file(&path, vad_path)
             .unwrap_or_else(|e| fail(format!("TinyASR model load failed for {}: {e}", path.display())));
