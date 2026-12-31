@@ -167,7 +167,7 @@ fn model_catalog(model_dir: Option<&str>, model_file: Option<&str>, vad_path: &s
         let langs = models.langs().iter().map(|lang| lang.to_string()).collect::<Vec<_>>();
         if model_dir.is_some() {
             for language in &langs {
-                cache_contents.push_str(&format!("{}\t{}\n", path.file_name().unwrap_or_default().to_string_lossy(), language));
+                cache_contents.push_str(&format!("{}\t{}\n", path.file_name().unwrap().to_string_lossy(), language));
             }
         }
         catalog.push((path, langs));
