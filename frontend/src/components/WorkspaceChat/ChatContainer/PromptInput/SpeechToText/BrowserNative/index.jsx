@@ -7,6 +7,7 @@ import SpeechRecognition, {
 } from "react-speech-recognition";
 import Appearance from "@/models/appearance";
 import MicButton from "../MicButton";
+import prepareSpeechAudioContext from "@/utils/prepareSpeechAudioContext";
 
 let timeout;
 const SILENCE_INTERVAL = 3_200;
@@ -44,6 +45,7 @@ export default function BrowserNativeSTT({ sendCommand }) {
       return;
     }
 
+    prepareSpeechAudioContext();
     resetTranscript();
     previousTranscriptRef.current = "";
     SpeechRecognition.startListening({
