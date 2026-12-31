@@ -257,14 +257,26 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
         player.removeEventListener("pause", onPause);
         window.removeEventListener("atlas:tts-interrupt", interrupt);
         window.removeEventListener("atlas:tts-play-chat", playChat);
-        stopStream(false);
-        stopBrowserSpeech(false);
+        const activeStream = streamRef.current;
+        streamRef.current = null;
+        activeStream?.controller.abort();
+        if (activeStream?.ownsContext && activeStream.context?.state !== "closed")
+          activeStream.context.close().catch(() => {});
+        const utterance = fallbackUtteranceRef.current;
+        fallbackUtteranceRef.current = null;
+        if (utterance) window.speechSynthesis?.cancel();
         if (audioSrc) URL.revokeObjectURL(audioSrc);
       };
     }
     return () => {
-      stopStream(false);
-      stopBrowserSpeech(false);
+      const activeStream = streamRef.current;
+      streamRef.current = null;
+      activeStream?.controller.abort();
+      if (activeStream?.ownsContext && activeStream.context?.state !== "closed")
+        activeStream.context.close().catch(() => {});
+      const utterance = fallbackUtteranceRef.current;
+      fallbackUtteranceRef.current = null;
+      if (utterance) window.speechSynthesis?.cancel();
       if (audioSrc) URL.revokeObjectURL(audioSrc);
     };
   }, [chatId, audioSrc, message]);
