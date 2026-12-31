@@ -203,12 +203,14 @@ export function SidebarMobileHeader() {
             {/* Header Information */}
             <div className="flex w-full items-center justify-between gap-x-4">
               <div className="flex shrink-1 w-fit items-center justify-start">
-                <img
-                  src={logo}
-                  alt="Logo"
-                  className="rounded w-full max-h-[52px]"
-                  style={{ objectFit: "contain" }}
-                />
+                <Link
+                  to={paths.home()}
+                  aria-label="Home"
+                  title="Home"
+                  className="flex h-10 w-10 items-center justify-center rounded-lg text-theme-text-secondary hover:text-theme-text-primary hover:bg-theme-sidebar-item-hover"
+                >
+                  <House size={29} weight="regular" />
+                </Link>
               </div>
               {!!settingsEntryPath(user) && (
                 <div className="flex gap-x-2 items-center text-slate-500 shink-0">
