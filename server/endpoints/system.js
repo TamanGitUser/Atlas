@@ -1739,11 +1739,11 @@ function systemEndpoints(app) {
             json(payload) { this.body = payload; return this; },
           };
           let authenticated = false;
-          await new Promise((resolve, reject) => {
-            Promise.resolve(validatedRequest(authRequest, authResponse, () => {
-              authenticated = true;
-              resolve();
-            })).catch(reject);
+          // validatedRequest is Express middleware: on an auth failure it
+          // writes to authResponse and returns without calling next(). Awaiting
+          // a Promise that only resolves from next() would hang the WebSocket.
+          await validatedRequest(authRequest, authResponse, () => {
+            authenticated = true;
           });
           if (!authenticated) {
             sendError(authResponse.body?.error || "Atlas session authentication failed. Sign in again.");
