@@ -188,6 +188,11 @@ fn stream_main(args: &[String]) {
     let vad_bytes = fs::read(&vad_path).unwrap_or_else(|e| fail(format!("Cannot read Silero VAD model: {e}")));
     let catalog = model_catalog(model_dir.as_deref(), model_file.as_deref(), &vad_path);
     let supported = supported_languages(&catalog);
+    let lid_file = lid_path.unwrap_or_else(|| fail("Automatic language detection requires the TinyLID model file."));
+    let mut detector = lid::Model::from_bytes(&fs::read(lid_file).unwrap_or_else(|e| fail(format!("Cannot read TinyLID model: {e}"))))
+        .unwrap_or_else(|e| fail(format!("TinyLID model load failed: {e}")));
+    detector.set_vad(&vad_bytes).unwrap_or_else(|e| fail(format!("TinyLID VAD setup failed: {e}")));
+    let supported_refs = supported.iter().map(|lang| lang.as_str()).collect::<Vec<_>>();
     let mut input = io::stdin();
     let mut initial_bytes = Vec::new();
     let mut buf = [0u8; 8192];
@@ -205,7 +210,7 @@ fn stream_main(args: &[String]) {
         if initial_bytes.len() >= 32000 && bytes_since_check >= 16000 {
             bytes_since_check = 0;
             let samples = bytes_to_samples(&initial_bytes);
-            if let Some(lang) = detect_language_if_available(&samples, &vad_bytes, lid_path.as_deref(), &supported) {
+            if let Some((lang, _)) = detector.detect(&samples, &supported_refs) {
                 break lang;
             }
         }
@@ -237,13 +242,6 @@ fn stream_main(args: &[String]) {
     emit_transcript(&committed, &partial, true);
 }
 
-fn detect_language_if_available(audio: &[f32], vad: &[u8], lid_path: Option<&str>, supported: &[String]) -> Option<String> {
-    let lid_file = lid_path?;
-    let mut detector = lid::Model::from_bytes(&fs::read(lid_file).ok()?).ok()?;
-    detector.set_vad(vad).ok()?;
-    let refs = supported.iter().map(|lang| lang.as_str()).collect::<Vec<_>>();
-    detector.detect(audio, &refs).map(|(lang, _)| lang)
-}
 
 fn main() {
     let args: Vec<String> = env::args().collect();
