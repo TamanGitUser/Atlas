@@ -228,7 +228,12 @@ function OptionsMenu({
       return;
     }
 
-    thread.name = name;
+    window.dispatchEvent(
+      new CustomEvent("renameThread", {
+        detail: { threadSlug: thread.slug, newName: name },
+      })
+    );
+    showToast("Thread renamed successfully.", "success", { clear: true });
     close();
   };
 
