@@ -93,6 +93,7 @@ export default function TextToSpeechProvider({ settings }) {
       showToast(`Failed to save preferences: ${error}`, "error");
     } else {
       showToast("Text-to-speech preferences saved successfully.", "success");
+      window.dispatchEvent(new Event("atlas:tts-settings-updated"));
     }
     setSaving(false);
     setHasChanges(!!error);
