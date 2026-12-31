@@ -71,6 +71,19 @@ fn optional_arg(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|v| v == name).and_then(|i| args.get(i + 1)).cloned()
 }
 
+fn model_fingerprint(paths: &[std::path::PathBuf]) -> String {
+    paths.iter().map(|path| {
+        let metadata = fs::metadata(path).ok();
+        let size = metadata.as_ref().map(|meta| meta.len()).unwrap_or(0);
+        let modified = metadata
+            .and_then(|meta| meta.modified().ok())
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        format!("{}:{}:{}", path.file_name().unwrap_or_default().to_string_lossy(), size, modified)
+    }).collect::<Vec<_>>().join("|")
+}
+
 fn model_catalog(model_dir: Option<&str>, model_file: Option<&str>, vad_path: &str) -> Vec<(std::path::PathBuf, Vec<String>)> {
     let mut paths = Vec::new();
     if let Some(dir) = model_dir {
@@ -90,25 +103,30 @@ fn model_catalog(model_dir: Option<&str>, model_file: Option<&str>, vad_path: &s
     if paths.is_empty() { fail("No TinyASR .tzf model packs were found in the selected folder."); }
 
     let cache_path = model_dir.map(|dir| std::path::Path::new(dir).join(".atlas-language-index"));
+    let fingerprint = model_fingerprint(&paths);
     if let Some(cache) = cache_path.as_ref() {
         if let Ok(contents) = fs::read_to_string(cache) {
-            let mut grouped: std::collections::BTreeMap<std::path::PathBuf, Vec<String>> = std::collections::BTreeMap::new();
-            for line in contents.lines() {
-                if let Some((filename, language)) = line.split_once('\t') {
-                    let path = std::path::Path::new(model_dir.unwrap()).join(filename);
-                    if path.is_file() {
-                        grouped.entry(path).or_default().push(language.to_string());
+            let mut lines = contents.lines();
+            let expected_header = format!("#atlas-language-index-v2\\t{fingerprint}");
+            if lines.next() == Some(expected_header.as_str()) {
+                let mut grouped: std::collections::BTreeMap<std::path::PathBuf, Vec<String>> = std::collections::BTreeMap::new();
+                for line in lines {
+                    if let Some((filename, language)) = line.split_once('\\t') {
+                        let path = std::path::Path::new(model_dir.unwrap()).join(filename);
+                        if path.is_file() {
+                            grouped.entry(path).or_default().push(language.to_string());
+                        }
                     }
                 }
-            }
-            if !grouped.is_empty() {
-                return grouped.into_iter().collect();
+                if grouped.len() == paths.len() {
+                    return grouped.into_iter().collect();
+                }
             }
         }
     }
 
     let mut catalog = Vec::new();
-    let mut cache_contents = String::new();
+    let mut cache_contents = format!("#atlas-language-index-v2\\t{fingerprint}\\n");
     for path in paths {
         let models = Models::load_file(&path, vad_path)
             .unwrap_or_else(|e| fail(format!("TinyASR model load failed for {}: {e}", path.display())));
