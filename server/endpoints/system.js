@@ -1720,7 +1720,7 @@ function systemEndpoints(app) {
           const handshakeHeaders = handshakeRequest?.headers || {};
           const suppliedAuthorization =
             auth.authorization ||
-            (auth.token ? `Bearer ${String(auth.token).replace(/^Bearer\\s+/i, "")}` : "") ||
+            (auth.token ? `Bearer ${String(auth.token).replace(/^Bearer\s+/i, "")}` : "") ||
             handshakeHeaders.authorization ||
             handshakeHeaders.Authorization ||
             null;
