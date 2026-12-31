@@ -68,9 +68,10 @@ export default function Sidebar() {
                 to={paths.home()}
                 aria-label="Home"
                 title="Home"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-theme-text-secondary hover:text-theme-text-primary hover:bg-theme-sidebar-item-hover"
-              >
-                <House size={29} weight="regular" />
+                className="flex h-10 items-center justify-center gap-2 rounded-lg px-3 text-theme-text-secondary hover:text-theme-text-primary hover:bg-theme-sidebar-item-hover"
+                >
+                  <House size={24} weight="regular" />
+                  <span className="text-sm font-medium">Home</span>
               </Link>
             </div>
           </div>
@@ -206,9 +207,10 @@ export function SidebarMobileHeader() {
                   to={paths.home()}
                   aria-label="Home"
                   title="Home"
-                  className="flex h-10 w-10 items-center justify-center rounded-lg text-theme-text-secondary hover:text-theme-text-primary hover:bg-theme-sidebar-item-hover"
+                  className="flex h-10 items-center justify-center gap-2 rounded-lg px-3 text-theme-text-secondary hover:text-theme-text-primary hover:bg-theme-sidebar-item-hover"
                 >
-                  <House size={29} weight="regular" />
+                  <House size={24} weight="regular" />
+                  <span className="text-sm font-medium">Home</span>
                 </Link>
               </div>
               {!!settingsEntryPath(user) && (
