@@ -61,6 +61,7 @@ export default function BrowserNativeSTT({ sendCommand }) {
       sendCommand({
         text: "",
         autoSubmit: true,
+        voiceMode: Boolean(handsFreeRef.current),
         writeMode: "append",
       });
     }
