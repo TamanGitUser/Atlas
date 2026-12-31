@@ -7,7 +7,10 @@ function syncDocumentLanguage(language = i18next.resolvedLanguage || i18next.lan
   const normalized = String(language).replaceAll("_", "-").toLowerCase();
   const [languageCode, scriptCode] = normalized.split("-");
   const isRtl =
-    ["ar", "ckb", "fa", "he", "ps", "ur", "yi"].includes(languageCode) ||
+    [
+      "ar", "ckb", "dv", "fa", "he", "ks", "mzn", "nqo",
+      "ps", "sd", "syr", "ug", "ur", "yi",
+    ].includes(languageCode) ||
     scriptCode === "arab" ||
     scriptCode === "hebr";
 
