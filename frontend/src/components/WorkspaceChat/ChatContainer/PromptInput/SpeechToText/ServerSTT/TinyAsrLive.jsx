@@ -189,6 +189,8 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
         sharedAudioContext = context;
       }
       await context.resume();
+      // Reuse the user-activated microphone context for streamed TTS playback.
+      window.__atlasAudioContext = context;
       mediaStream = await getMicrophoneStream();
       const socket = System.liveTranscriptionSocket();
       const session = {
