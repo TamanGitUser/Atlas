@@ -32,7 +32,7 @@ const PROVIDERS = [
     value: "gemini",
     logo: AtlasLogo,
     options: (settings) => <GeminiTTSOptions settings={settings} />,
-    description: "High-quality, low-latency streaming speech. Requires a Google Cloud project and credentials; browser speech is used as a fallback.",
+    description: "High-quality, low-latency streaming speech. Requires a Google Cloud project with billing enabled and credentials. Browser speech is used as a fallback.",
   },
   {
     name: "OpenAI",
