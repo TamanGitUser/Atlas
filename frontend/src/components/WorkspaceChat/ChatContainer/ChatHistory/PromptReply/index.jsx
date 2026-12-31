@@ -86,6 +86,7 @@ function RenderAssistantChatContent({ message }) {
 
   return (
     <span
+      dir="auto"
       className="break-words flex flex-col gap-y-1"
       dangerouslySetInnerHTML={{
         __html: DOMPurify.sanitize(renderMarkdown(msgToRender)),
