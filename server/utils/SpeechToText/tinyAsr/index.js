@@ -11,24 +11,20 @@ class TinyAsrSTT {
     this.modelPath = process.env.STT_TINYASR_MODEL_PATH;
     this.vadPath = process.env.STT_TINYASR_VAD_PATH;
     this.lidPath = process.env.STT_TINYASR_LID_PATH;
-    this.language = String(process.env.STT_TINYASR_LANGUAGE || "auto");
     this.executable = process.env.STT_TINYASR_EXECUTABLE ||
       path.resolve(__dirname, "../../../bin/atlas-tinyasr.exe");
-    if (!this.modelPath || !this.vadPath)
-      throw new Error("Configure the TinyASR language model and Silero VAD files in Atlas microphone settings.");
-    if (this.language.toLowerCase() === "auto" && !this.lidPath)
-      throw new Error("Automatic language detection requires the TinyLID model. Select a language manually or configure tinylid.bin.gz.");
+    if (!this.modelPath || !this.vadPath || !this.lidPath)
+      throw new Error("Configure the TinyASR models folder, Silero VAD, and TinyLID files in Atlas microphone settings.");
   }
 
   async startStream({ onTranscript, onError, onClose } = {}) {
     const executable = path.resolve(this.executable);
     const stat = await fs.stat(executable).catch(() => null);
     if (!stat?.isFile()) throw new Error("Atlas TinyASR runtime is missing. Reinstall Atlas or configure STT_TINYASR_EXECUTABLE.");
-    const model = await unpackModel(this.modelPath, "asr");
+    const modelsDir = await unpackModelDirectory(this.modelPath);
     const vad = await unpackModel(this.vadPath, "vad");
-    const lid = this.lidPath ? await unpackModel(this.lidPath, "lid") : null;
-    const args = ["--stream", "--model", model, "--vad", vad, "--language", this.language];
-    if (lid) args.push("--lid", lid);
+    const lid = await unpackModel(this.lidPath, "lid");
+    const args = ["--stream", "--models-dir", modelsDir, "--vad", vad, "--lid", lid];
     const child = spawn(executable, args, {
       windowsHide: true,
       shell: false,
@@ -72,17 +68,16 @@ class TinyAsrSTT {
     const executable = path.resolve(this.executable);
     const stat = await fs.stat(executable).catch(() => null);
     if (!stat?.isFile()) throw new Error("Atlas TinyASR runtime is missing. Reinstall Atlas or configure STT_TINYASR_EXECUTABLE.");
-    const model = await unpackModel(this.modelPath, "asr");
+    const modelsDir = await unpackModelDirectory(this.modelPath);
     const vad = await unpackModel(this.vadPath, "vad");
-    const lid = this.lidPath ? await unpackModel(this.lidPath, "lid") : null;
+    const lid = await unpackModel(this.lidPath, "lid");
     const extension = path.extname(filename).toLowerCase() || ".webm";
     const wav = await convertAudioBufferToWav(audioBuffer, extension);
     const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "atlas-tinyasr-"));
     const audioPath = path.join(workDir, "recording.wav");
     try {
       await fs.writeFile(audioPath, wav);
-      const args = ["--audio", audioPath, "--model", model, "--vad", vad, "--language", this.language];
-      if (lid) args.push("--lid", lid);
+      const args = ["--audio", audioPath, "--models-dir", modelsDir, "--vad", vad, "--lid", lid];
       const result = await run(executable, args);
       const parsed = JSON.parse(result);
       if (!parsed.text?.trim()) throw new Error("TinyASR did not recognize any words. Check the selected dialect and model.");
@@ -91,6 +86,34 @@ class TinyAsrSTT {
       await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
     }
   }
+}
+
+
+async function unpackModelDirectory(source) {
+  const absolute = path.resolve(source);
+  const stat = await fs.stat(absolute).catch(() => null);
+  if (!stat?.isDirectory()) throw new Error(`TinyASR models folder was not found: ${absolute}`);
+  const entries = await fs.readdir(absolute, { withFileTypes: true });
+  const files = entries.filter((entry) => entry.isFile() && /\.tzf(?:\.gz)?$/i.test(entry.name));
+  if (!files.length) throw new Error("No TinyASR .tzf.gz language packs were found in the selected folder.");
+  const fingerprint = crypto.createHash("sha256")
+    .update(absolute)
+    .update(files.map((file) => file.name).sort().join("|"))
+    .update(String(stat.mtimeMs))
+    .digest("hex").slice(0, 16);
+  const target = path.join(os.tmpdir(), "atlas-tinyasr-cache", `catalog-${fingerprint}`);
+  await fs.mkdir(target, { recursive: true });
+  for (const entry of files) {
+    const sourcePath = path.join(absolute, entry.name);
+    const uncompressed = /\.gz$/i.test(entry.name)
+      ? await unpackModel(sourcePath, "asr")
+      : sourcePath;
+    const destination = path.join(target, entry.name.replace(/\.gz$/i, ""));
+    await fs.link(uncompressed, destination).catch((error) => {
+      if (error.code !== "EEXIST") throw error;
+    });
+  }
+  return target;
 }
 
 async function unpackModel(source, kind) {
