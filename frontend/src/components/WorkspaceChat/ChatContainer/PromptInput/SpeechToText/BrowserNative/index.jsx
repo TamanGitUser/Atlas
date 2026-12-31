@@ -40,7 +40,7 @@ export default function BrowserNativeSTT({ sendCommand }) {
     if (!handsFreeRef.current && !force) return;
     if (!isMicrophoneAvailable) {
       alert(
-        "AnythingLLM does not have access to microphone. Please enable for this site to use this feature."
+        "Atlas does not have access to the microphone. Please enable for this site to use this feature."
       );
       return;
     }
