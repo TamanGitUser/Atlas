@@ -1714,11 +1714,27 @@ function systemEndpoints(app) {
             return;
           }
           starting = true;
-          const user = await userFromSession({
+          // WebSocket connections do not pass through Express middleware, so validate
+          // the supplied Atlas token with the same middleware used by normal API routes.
+          // userFromSession() only resolves multi-user accounts and incorrectly rejects
+          // valid single-user AUTH_TOKEN sessions.
+          const authRequest = {
             header: (name) => name === "Authorization" ? "Bearer " + auth.token : null,
+          };
+          const authResponse = {
+            locals: {},
+            status(code) { this.statusCode = code; return this; },
+            json(payload) { this.body = payload; return this; },
+          };
+          let authenticated = false;
+          await new Promise((resolve, reject) => {
+            Promise.resolve(validatedRequest(authRequest, authResponse, () => {
+              authenticated = true;
+              resolve();
+            })).catch(reject);
           });
-          if (!user) {
-            sendError("Your Atlas session has expired. Sign in again.");
+          if (!authenticated) {
+            sendError(authResponse.body?.error || "Atlas session authentication failed. Sign in again.");
             return;
           }
           if ((process.env.STT_PROVIDER || "native") !== "tinyasr") {
