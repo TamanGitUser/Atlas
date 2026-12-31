@@ -10,6 +10,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 const THREAD_CALLOUT_DETAIL_WIDTH = 26;
@@ -173,115 +174,215 @@ function OptionsMenu({
 }) {
   const navigate = useNavigate();
   const menuRef = useRef(null);
-
-  // Ref menu options
-  const outsideClick = (e) => {
-    if (!menuRef.current) return false;
-    if (
-      !menuRef.current?.contains(e.target) &&
-      !containerRef.current?.contains(e.target)
-    )
-      close();
-    return false;
-  };
-
-  const isEsc = (e) => {
-    if (e.key === "Escape" || e.key === "Esc") close();
-  };
-
-  function cleanupListeners() {
-    window.removeEventListener("click", outsideClick);
-    window.removeEventListener("keyup", isEsc);
-  }
-  // end Ref menu options
+  const renameDialogRef = useRef(null);
+  const renameInputRef = useRef(null);
+  const [renaming, setRenaming] = useState(false);
+  const [newName, setNewName] = useState(thread.name || "");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    function setListeners() {
-      if (!menuRef?.current || !containerRef.current) return false;
-      window.document.addEventListener("click", outsideClick);
-      window.document.addEventListener("keyup", isEsc);
+    if (!renaming) return;
+    const timer = window.setTimeout(() => renameInputRef.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, [renaming]);
+
+  useEffect(() => {
+    const outsideClick = (event) => {
+      const target = event.target;
+      if (
+        menuRef.current?.contains(target) ||
+        containerRef.current?.contains(target) ||
+        renameDialogRef.current?.contains(target)
+      ) {
+        return;
+      }
+      close();
+    };
+
+    const keyHandler = (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      if (renaming) setRenaming(false);
+      else close();
+    };
+
+    window.document.addEventListener("pointerdown", outsideClick, true);
+    window.document.addEventListener("keydown", keyHandler);
+    return () => {
+      window.document.removeEventListener("pointerdown", outsideClick, true);
+      window.document.removeEventListener("keydown", keyHandler);
+    };
+  }, [close, containerRef, renaming]);
+
+  const beginRename = () => {
+    setNewName(thread.name || "");
+    setRenaming(true);
+  };
+
+  const renameThread = async (event) => {
+    event.preventDefault();
+    const name = newName.trim();
+    if (!name) {
+      showToast("Enter a conversation name.", "error", { clear: true });
+      renameInputRef.current?.focus();
+      return;
     }
-
-    setListeners();
-    return cleanupListeners;
-  }, [menuRef.current, containerRef.current]);
-
-  const renameThread = async () => {
-    const name = window
-      .prompt("What would you like to rename this thread to?")
-      ?.trim();
-    if (!name || name.length === 0) {
+    if (name === thread.name) {
+      setRenaming(false);
       close();
       return;
     }
 
-    const { message } = await Workspace.threads.update(
-      workspace.slug,
-      thread.slug,
-      { name }
-    );
-    if (!!message) {
-      showToast(`Thread could not be updated! ${message}`, "error", {
+    setSaving(true);
+    try {
+      const result = await Workspace.threads.update(
+        workspace.slug,
+        thread.slug,
+        { name }
+      );
+      if (result?.message || result?.error) {
+        showToast(
+          `Conversation could not be renamed: ${result.message || result.error}`,
+          "error",
+          { clear: true }
+        );
+        return;
+      }
+
+      window.dispatchEvent(
+        new CustomEvent("renameThread", {
+          detail: { threadSlug: thread.slug, newName: name },
+        })
+      );
+      showToast("Conversation renamed successfully.", "success", {
         clear: true,
       });
+      setRenaming(false);
       close();
-      return;
+    } catch (error) {
+      showToast(
+        `Conversation could not be renamed: ${error.message || "Unknown error"}`,
+        "error",
+        { clear: true }
+      );
+    } finally {
+      setSaving(false);
     }
-
-    window.dispatchEvent(
-      new CustomEvent("renameThread", {
-        detail: { threadSlug: thread.slug, newName: name },
-      })
-    );
-    showToast("Thread renamed successfully.", "success", { clear: true });
-    close();
   };
 
   const handleDelete = async () => {
     if (
       !window.confirm(
-        "Are you sure you want to delete this thread? All of its chats will be deleted. You cannot undo this."
+        "Are you sure you want to delete this conversation? All of its chats will be deleted. You cannot undo this."
       )
     )
       return;
-    const success = await Workspace.threads.delete(workspace.slug, thread.slug);
-    if (!success) {
-      showToast("Thread could not be deleted!", "error", { clear: true });
-      return;
-    }
-    if (success) {
-      showToast("Thread deleted successfully!", "success", { clear: true });
+
+    try {
+      const success = await Workspace.threads.delete(workspace.slug, thread.slug);
+      if (!success) {
+        showToast("Conversation could not be deleted!", "error", { clear: true });
+        return;
+      }
+
+      showToast("Conversation deleted successfully!", "success", { clear: true });
       onRemove(thread.id);
-      // Redirect if deleting the active thread. Use router navigation so
-      // ActiveGenerationGuard can intercept if a response is generating.
       if (currentThreadSlug === thread.slug) {
         navigate(paths.workspace.chat(workspace.slug));
       }
-      return;
+    } catch (error) {
+      showToast(
+        `Conversation could not be deleted: ${error.message || "Unknown error"}`,
+        "error",
+        { clear: true }
+      );
     }
   };
 
   return (
-    <div
-      ref={menuRef}
-      className="absolute w-fit z-[20] top-[25px] right-[10px] bg-zinc-900 light:bg-theme-bg-sidebar light:border-[1px] light:border-theme-sidebar-border rounded-lg p-1"
-    >
-      <button
-        onClick={renameThread}
-        type="button"
-        className="w-full rounded-md flex items-center p-2 gap-x-2 hover:bg-slate-500/20 text-slate-300 light:text-theme-text-primary"
+    <>
+      <div
+        ref={menuRef}
+        className="absolute w-fit z-[20] top-[25px] right-[10px] bg-zinc-900 light:bg-theme-bg-sidebar light:border-[1px] light:border-theme-sidebar-border rounded-lg p-1"
       >
-        <PencilSimple size={18} />
-        <p className="text-sm">Rename</p>
-      </button>
-      <button
-        onClick={handleDelete}
-        type="button"
-        className="w-full rounded-md flex items-center p-2 gap-x-2 hover:bg-red-500/20 text-slate-300 light:text-theme-text-primary hover:text-red-100"
-      >
-        <Trash size={18} />
-        <p className="text-sm">Delete Thread</p>
-      </button>
-    </div>
+        <button
+          onClick={beginRename}
+          type="button"
+          className="w-full rounded-md flex items-center p-2 gap-x-2 hover:bg-slate-500/20 text-slate-300 light:text-theme-text-primary"
+        >
+          <PencilSimple size={18} />
+          <p className="text-sm">Rename</p>
+        </button>
+        <button
+          onClick={handleDelete}
+          type="button"
+          className="w-full rounded-md flex items-center p-2 gap-x-2 hover:bg-red-500/20 text-slate-300 light:text-theme-text-primary hover:text-red-100"
+        >
+          <Trash size={18} />
+          <p className="text-sm">Delete Conversation</p>
+        </button>
+      </div>
+      {renaming &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/65 p-4"
+            onPointerDown={(event) => {
+              if (event.target === event.currentTarget && !saving)
+                setRenaming(false);
+            }}
+          >
+            <form
+              ref={renameDialogRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="atlas-rename-conversation-title"
+              onSubmit={renameThread}
+              className="w-full max-w-md rounded-2xl border border-white/10 bg-zinc-900 light:bg-white p-5 shadow-2xl"
+            >
+              <h2
+                id="atlas-rename-conversation-title"
+                className="text-base font-semibold text-white light:text-slate-900"
+              >
+                Rename conversation
+              </h2>
+              <label
+                htmlFor="atlas-rename-conversation-input"
+                className="mt-4 mb-2 block text-sm text-slate-300 light:text-slate-700"
+              >
+                Conversation name
+              </label>
+              <input
+                ref={renameInputRef}
+                id="atlas-rename-conversation-input"
+                type="text"
+                value={newName}
+                maxLength={200}
+                autoComplete="off"
+                onChange={(event) => setNewName(event.target.value)}
+                disabled={saving}
+                className="w-full rounded-lg border border-white/15 bg-zinc-800 light:bg-slate-100 px-3 py-2.5 text-sm text-white light:text-slate-900 outline-none focus:border-sky-400"
+              />
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setRenaming(false)}
+                  className="rounded-lg px-4 py-2 text-sm text-slate-300 light:text-slate-700 hover:bg-white/10 light:hover:bg-slate-100 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving || !newName.trim()}
+                  className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {saving ? "Saving…" : "Save"}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+    </>
   );
 }
