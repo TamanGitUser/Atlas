@@ -409,6 +409,7 @@ export default function PromptInput({
                 <textarea
                   id={PROMPT_INPUT_ID}
                   ref={textareaRef}
+                  dir="auto"
                   onChange={handleChange}
                   onKeyDown={captureEnterOrUndo}
                   onPaste={(e) => {
