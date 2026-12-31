@@ -18,6 +18,7 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
   // Abort handle for the in-flight stream - invoked on unmount (thread change)
   // so the shared worker stops rendering audio for a message no longer shown.
   const abortStreamRef = useRef(null);
+  const speakMessageRef = useRef(null);
   const [speaking, setSpeaking] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -46,7 +47,7 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
     setSpeaking(false);
   }
 
-  function stopAndReset() {
+  function stopAndReset(notify = false) {
     // Stop generating remaining chunks and hard-stop the audio element - a
     // detached or reused <audio> keeps playing otherwise, which is how TTS
     // carried over between threads.
@@ -86,7 +87,9 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
       setLoading(true);
       const client = new PiperTTSClient({ voiceId });
       abortStreamRef.current = client.streamAudioForText(
-        messageToSpeech(message),
+        brief
+          ? (messageToSpeech(message).match(/[^.!?؟。]+[.!?؟。]?/g) || [messageToSpeech(message)]).slice(0, 2).join(" ").slice(0, 360)
+          : messageToSpeech(message),
         voiceId,
         {
           onChunk: (blobUrl) => {
@@ -126,6 +129,7 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
       if (!playerRef?.current) return;
       playerRef.current.addEventListener("play", () => {
         setSpeaking(true);
+        emitTtsEvent("atlas:tts-started");
       });
 
       playerRef.current.addEventListener("ended", () => {
@@ -141,6 +145,7 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
         if (el.ended) return;
         el.currentTime = 0;
         setSpeaking(false);
+        emitTtsEvent("atlas:tts-ended", { interrupted: true });
       });
     }
     setupPlayer();
@@ -150,17 +155,32 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
   // component instances across thread changes (index-keyed lists), so the
   // cleanup must fire whenever this button starts representing a different
   // message - as well as on real unmount.
+  speakMessageRef.current = speakMessage;
+
   useEffect(() => {
-    return () => stopAndReset();
+    const playChat = (event) => {
+      if (String(event?.detail?.chatId) === String(chatId))
+        speakMessageRef.current?.({ brief: Boolean(event?.detail?.brief) });
+    };
+    const interrupt = () => stopAndReset(true);
+    window.addEventListener("atlas:tts-play-chat", playChat);
+    window.addEventListener("atlas:tts-interrupt", interrupt);
+    return () => {
+      window.removeEventListener("atlas:tts-play-chat", playChat);
+      window.removeEventListener("atlas:tts-interrupt", interrupt);
+      stopAndReset(false);
+    };
   }, [chatId]);
 
   return (
     <div className="mt-3 relative">
       <button
         type="button"
-        onClick={speakMessage}
+        onClick={() => speakMessage()}
         disabled={loading}
         data-auto-play-chat-id={chatId}
+        data-tts-loading={loading ? "true" : "false"}
+        data-tts-speaking={speaking ? "true" : "false"}
         data-tooltip-id="message-to-speech"
         data-tooltip-content={
           speaking ? "Pause TTS speech of message" : "TTS Speak message"
