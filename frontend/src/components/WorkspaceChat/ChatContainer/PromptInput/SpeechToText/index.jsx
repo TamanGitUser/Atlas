@@ -6,7 +6,7 @@ import BrowserNativeSTT from "./BrowserNative";
 import ServerSTT from "./ServerSTT";
 
 const PROVIDERS = [
-  { value: "native", label: "Browser speech recognition" },
+  { value: "native", label: "Atlas built-in — browser" },
   { value: "tinyasr", label: "TinyASR — local" },
   { value: "whisper.cpp", label: "Whisper.cpp — local" },
   { value: "openai", label: "OpenAI Whisper" },
