@@ -1,6 +1,6 @@
 use std::{env, fs, io::{self, Read, Write}, process};
 
-use tinyasr::{lid, Event, Models, Options, Session, Transcription, Word};
+use tinyasr::{lid, Models, Transcription, Word};
 
 fn fail(message: impl AsRef<str>) -> ! {
     eprintln!("{}", message.as_ref());
@@ -61,58 +61,6 @@ fn json_escape(value: &str) -> String {
     out
 }
 
-
-fn words_to_text(words: &[Word]) -> String {
-    let mut text = String::new();
-    for word in words {
-        if !text.is_empty() && !word.join { text.push(' '); }
-        text.push_str(&word.text);
-    }
-    text
-}
-
-fn emit_transcript(committed: &str, partial: &str, final_event: bool) {
-    let mut text = committed.to_string();
-    text.push_str(partial);
-    println!("{{\"type\":\"transcript\",\"text\":\"{}\",\"final\":{}}}", json_escape(text.trim()), final_event);
-    let _ = io::stdout().flush();
-}
-
-fn handle_stream_events(events: Vec<Event>, committed: &mut String, partial: &mut String) {
-    for event in events {
-        match event {
-            Event::Commit(words) => {
-                let text = words_to_text(&words);
-                if !text.is_empty() {
-                    if !committed.is_empty() && !words.first().map(|word| word.join).unwrap_or(false) {
-                        committed.push(' ');
-                    }
-                    committed.push_str(&text);
-                }
-                partial.clear();
-                emit_transcript(committed, partial, false);
-            }
-            Event::Replace(words) => {
-                *committed = words_to_text(&words);
-                partial.clear();
-                emit_transcript(committed, partial, false);
-            }
-            Event::Partial { open, tail } => {
-                let mut text = words_to_text(&open);
-                let tail_text = words_to_text(&tail);
-                if !text.is_empty() && !tail_text.is_empty() && !tail.first().map(|word| word.join).unwrap_or(false) {
-                    text.push(' ');
-                }
-                text.push_str(&tail_text);
-                let first_joins = open.first().or_else(|| tail.first()).map(|word| word.join).unwrap_or(false);
-                if !committed.is_empty() && !first_joins { text.insert(0, ' '); }
-                *partial = text;
-                emit_transcript(committed, partial, false);
-            }
-            Event::Eou { .. } => {}
-        }
-    }
-}
 
 fn bytes_to_samples(bytes: &[u8]) -> Vec<f32> {
     bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect()
