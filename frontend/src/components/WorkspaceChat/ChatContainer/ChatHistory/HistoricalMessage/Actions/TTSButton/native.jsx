@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { SpeakerHigh, PauseCircle } from "@phosphor-icons/react";
 import messageToSpeech from "@/utils/chat/messageToSpeech";
+import selectPreferredSpeechVoice from "@/utils/chat/selectPreferredSpeechVoice";
 
 function briefSpokenText(message = "") {
   const text = messageToSpeech(message);
