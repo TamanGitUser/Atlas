@@ -40,7 +40,7 @@ function chatEndpoints(app) {
     async (request, response) => {
       try {
         const user = await userFromSession(request, response);
-        const { message, reasoningEffort = null } = reqBody(request);
+        const { message, reasoningEffort = null, voiceMode = false } = reqBody(request);
         const attachments = allowedAttachments(
           response,
           user,
@@ -86,7 +86,8 @@ function chatEndpoints(app) {
           user,
           null,
           attachments,
-          typeof reasoningEffort === "string" ? reasoningEffort : null
+          typeof reasoningEffort === "string" ? reasoningEffort : null,
+          voiceMode === true
         );
         await Telemetry.sendTelemetry("sent_chat", {
           multiUserMode: multiUserMode(response),
@@ -179,7 +180,8 @@ function chatEndpoints(app) {
           user,
           thread,
           attachments,
-          typeof reasoningEffort === "string" ? reasoningEffort : null
+          typeof reasoningEffort === "string" ? reasoningEffort : null,
+          voiceMode === true
         );
 
         // If thread was renamed emit event to frontend via special `action` response.
