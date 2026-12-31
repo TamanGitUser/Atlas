@@ -19,13 +19,13 @@ const TTSProviderContext = createContext();
  */
 export function TTSProvider({ children }) {
   const [settings, setSettings] = useState({});
-  const [provider, setProvider] = useState("native");
+  const [provider, setProvider] = useState("gemini");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function getSettings() {
       const _settings = await System.keys();
-      setProvider(_settings?.TextToSpeechProvider ?? "native");
+      setProvider(_settings?.TextToSpeechProvider ?? "gemini");
       setSettings(_settings);
       setLoading(false);
     }
@@ -86,6 +86,9 @@ export function useWatchForAutoPlayAssistantTTSResponse() {
   );
 
   function handleAutoPlayTTSEvent(event) {
+    // Hands-free owns its own brief-readout playback and must not race the
+    // general per-message auto-play preference.
+    if (window.__atlasHandsFreeVoiceActive) return;
     let autoPlayAttempts = 0;
     const { chatId } = event.detail;
 
