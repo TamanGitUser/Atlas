@@ -1692,7 +1692,7 @@ function systemEndpoints(app) {
       } catch (error) { response.status(400).json({ success: false, error: error.message || "Could not load Gemini voices." }); }
     }
   );
-  app.ws("/system/transcribe-live", (socket) => {
+  app.ws("/system/transcribe-live", (socket, handshakeRequest) => {
     let child = null;
     let authorized = false;
     let starting = false;
@@ -1717,10 +1717,21 @@ function systemEndpoints(app) {
           // Match normal API authentication exactly. Passwordless single-user
           // installations are intentionally allowed to have no token; password-
           // protected single-user and multi-user installations are still validated.
+          const handshakeHeaders = handshakeRequest?.headers || {};
+          const suppliedAuthorization =
+            auth.authorization ||
+            (auth.token ? `Bearer ${String(auth.token).replace(/^Bearer\\s+/i, "")}` : "") ||
+            handshakeHeaders.authorization ||
+            handshakeHeaders.Authorization ||
+            null;
           const authRequest = {
-            header: (name) => name === "Authorization" && auth.token
-              ? "Bearer " + auth.token
-              : null,
+            header: (name) => {
+              const normalized = String(name).toLowerCase();
+              if (normalized === "authorization") return suppliedAuthorization;
+              if (normalized === "x-timezone") return auth.timezone || handshakeHeaders["x-timezone"] || null;
+              if (normalized === "x-language") return auth.language || handshakeHeaders["x-language"] || null;
+              return handshakeHeaders[normalized] || null;
+            },
           };
           const authResponse = {
             locals: {},
