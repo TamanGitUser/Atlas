@@ -141,12 +141,39 @@ fn model_catalog(model_dir: Option<&str>, model_file: Option<&str>, vad_path: &s
     }
     if paths.is_empty() { fail("No TinyASR .tzf model packs were found in the selected folder."); }
 
+    let cache_path = model_dir.map(|dir| std::path::Path::new(dir).join(".atlas-language-index"));
+    if let Some(cache) = cache_path.as_ref() {
+        if let Ok(contents) = fs::read_to_string(cache) {
+            let mut grouped: std::collections::BTreeMap<std::path::PathBuf, Vec<String>> = std::collections::BTreeMap::new();
+            for line in contents.lines() {
+                if let Some((filename, language)) = line.split_once('\t') {
+                    let path = std::path::Path::new(model_dir.unwrap()).join(filename);
+                    if path.is_file() {
+                        grouped.entry(path).or_default().push(language.to_string());
+                    }
+                }
+            }
+            if !grouped.is_empty() {
+                return grouped.into_iter().collect();
+            }
+        }
+    }
+
     let mut catalog = Vec::new();
+    let mut cache_contents = String::new();
     for path in paths {
         let models = Models::load_file(&path, vad_path)
             .unwrap_or_else(|e| fail(format!("TinyASR model load failed for {}: {e}", path.display())));
         let langs = models.langs().iter().map(|lang| lang.to_string()).collect::<Vec<_>>();
+        if model_dir.is_some() {
+            for language in &langs {
+                cache_contents.push_str(&format!("{}\\t{}\\n", path.file_name().unwrap_or_default().to_string_lossy(), language));
+            }
+        }
         catalog.push((path, langs));
+    }
+    if let Some(cache) = cache_path {
+        let _ = fs::write(cache, cache_contents);
     }
     catalog
 }
