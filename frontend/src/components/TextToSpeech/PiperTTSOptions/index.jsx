@@ -9,8 +9,11 @@ export default function PiperTTSOptions({ settings }) {
   return (
     <>
       <p className="text-sm font-base text-white text-opacity-60 mb-4">
-        All PiperTTS models will run in your browser locally. This can be
-        resource intensive on lower-end devices.
+        Atlas Voice runs locally in your browser and does not need Gemini or
+        an API key. The default English (US) Lessac High model is about 114 MB.
+        It downloads once, is stored in the browser's private model cache, and
+        can then be used offline. Use the sample button below to download and
+        test the selected voice before starting a conversation.
       </p>
       <div className="flex gap-x-4 items-center">
         <PiperTTSModelSelection settings={settings} />
