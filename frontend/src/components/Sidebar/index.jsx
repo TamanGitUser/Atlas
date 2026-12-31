@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { List } from "@phosphor-icons/react";
+import { House, List } from "@phosphor-icons/react";
 import NewWorkspaceModal, {
   useNewWorkspaceModal,
 } from "../Modals/NewWorkspace";
@@ -20,20 +20,40 @@ export default function Sidebar() {
   const { logo } = useLogo();
   const sidebarRef = useRef(null);
   const { showSidebar, setShowSidebar, canToggleSidebar } = useSidebarToggle();
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const stored = Number(window.localStorage.getItem("atlas_sidebar_width"));
+    return Number.isFinite(stored) && stored >= 250 && stored <= 480 ? stored : 292;
+  });
+  const resizeState = useRef(null);
   const {
     showing: showingNewWsModal,
     showModal: showNewWsModal,
     hideModal: hideNewWsModal,
   } = useNewWorkspaceModal();
 
+  function resizeSidebar(event) {
+    if (!resizeState.current) return;
+    const nextWidth = Math.max(
+      250,
+      Math.min(480, resizeState.current.width + event.clientX - resizeState.current.x)
+    );
+    setSidebarWidth(nextWidth);
+    window.localStorage.setItem("atlas_sidebar_width", String(Math.round(nextWidth)));
+  }
+
+  function stopResizing() {
+    resizeState.current = null;
+  }
+
   return (
     <>
       <div
         style={{
-          width: showSidebar ? "292px" : "0px",
-          paddingLeft: showSidebar ? "0px" : "16px",
+          width: showSidebar ? `${sidebarWidth}px` : "0px",
+          paddingInlineStart: showSidebar ? "0px" : "16px",
+          transition: resizeState.current ? "none" : "width 180ms ease",
         }}
-        className="relative transition-all duration-500"
+        className="relative shrink-0 h-full"
       >
         {canToggleSidebar && (
           <ToggleSidebarButton
@@ -41,24 +61,26 @@ export default function Sidebar() {
             setShowSidebar={setShowSidebar}
           />
         )}
-        <div className="overflow-hidden h-full">
+        <div className="overflow-hidden h-full" style={{ width: sidebarWidth }}>
           <div className="flex shrink-0 w-full justify-center my-[18px]">
-            <div className="flex w-[250px] min-w-[250px]">
-              <Link to={paths.home()} aria-label="Home">
-                <img
-                  src={logo}
-                  alt="Logo"
-                  className={`rounded max-h-[24px] object-contain transition-opacity duration-500 ${showSidebar ? "opacity-100" : "opacity-0"}`}
-                />
+            <div className="flex w-full items-center justify-start px-[18px]">
+              <Link
+                to={paths.home()}
+                aria-label="Home"
+                title="Home"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-theme-text-secondary hover:text-theme-text-primary hover:bg-theme-sidebar-item-hover"
+              >
+                <House size={29} weight="regular" />
               </Link>
             </div>
           </div>
           <div
             ref={sidebarRef}
-            className="relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none min-w-[250px] p-[10px] h-[calc(100%-76px)]"
+            className="relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none min-w-[218px] p-[10px] h-[calc(100%-76px)]"
+            style={{ width: `calc(${sidebarWidth}px - 32px)` }}
           >
             <div className="flex flex-col h-full overflow-hidden">
-              <div className="flex-grow flex flex-col min-w-[235px] min-h-0">
+              <div className="flex-grow flex flex-col min-w-0 min-h-0">
                 <div className="relative h-[calc(100%-60px)] flex flex-col w-full justify-between pt-[10px] overflow-y-scroll no-scroll">
                   <div className="flex flex-col gap-y-[14px]">
                     <SearchBox user={user} showNewWsModal={showNewWsModal} />
@@ -72,6 +94,36 @@ export default function Sidebar() {
             </div>
           </div>
         </div>
+        {showSidebar && (
+          <div
+            role="separator"
+            aria-label="Resize sidebar"
+            aria-orientation="vertical"
+            aria-valuemin={250}
+            aria-valuemax={480}
+            aria-valuenow={Math.round(sidebarWidth)}
+            tabIndex={0}
+            className="absolute top-0 bottom-0 right-[-3px] z-30 w-[7px] cursor-ew-resize touch-none hover:bg-sky-400/30 active:bg-sky-400/50"
+            onPointerDown={(event) => {
+              event.preventDefault();
+              event.currentTarget.setPointerCapture(event.pointerId);
+              resizeState.current = { x: event.clientX, width: sidebarWidth };
+            }}
+            onPointerMove={resizeSidebar}
+            onPointerUp={stopResizing}
+            onPointerCancel={stopResizing}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              event.preventDefault();
+              const delta = event.key === "ArrowRight" ? 12 : -12;
+              setSidebarWidth((width) => {
+                const nextWidth = Math.max(250, Math.min(480, width + delta));
+                window.localStorage.setItem("atlas_sidebar_width", String(nextWidth));
+                return nextWidth;
+              });
+            }}
+          />
+        )}
         {showingNewWsModal && <NewWorkspaceModal hideModal={hideNewWsModal} />}
       </div>
       <WorkspaceAndThreadTooltips />
@@ -122,8 +174,8 @@ export function SidebarMobileHeader() {
           <img
             src={logo}
             alt="Logo"
-            className="block mx-auto h-6 w-auto"
-            style={{ maxHeight: "40px", objectFit: "contain" }}
+            className="block mx-auto h-9 w-auto"
+            style={{ maxHeight: "52px", objectFit: "contain" }}
           />
         </div>
         <div className="w-12"></div>
@@ -153,7 +205,7 @@ export function SidebarMobileHeader() {
                 <img
                   src={logo}
                   alt="Logo"
-                  className="rounded w-full max-h-[40px]"
+                  className="rounded w-full max-h-[52px]"
                   style={{ objectFit: "contain" }}
                 />
               </div>
