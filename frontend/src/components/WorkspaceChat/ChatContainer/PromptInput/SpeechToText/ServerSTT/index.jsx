@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import Appearance from "@/models/appearance";
 import System from "@/models/system";
 import showToast from "@/utils/toast";
+import prepareSpeechAudioContext from "@/utils/prepareSpeechAudioContext";
 import MicButton from "../MicButton";
 import useSilenceDetector from "../useSilenceDetector";
 import { ASSISTANT_MESSAGE_COMPLETE_EVENT } from "@/components/contexts/TTSProvider";
@@ -64,6 +65,9 @@ function BatchServerSTT({ sendCommand }) {
     }
 
     try {
+      // Unlock audio playback during the hands-free toggle/microphone click so
+      // the later assistant TTS reply can use this shared context.
+      prepareSpeechAudioContext();
       const audioStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
