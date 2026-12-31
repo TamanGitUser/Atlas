@@ -435,8 +435,9 @@ const Workspace = {
    * @returns {Promise<{url: string}|{stream: ReadableStream, sampleRate: number}|null>}
    * an object URL for a finished file, or a stream of raw PCM while it is generated
    */
-  ttsMessage: async function (slug, chatId, signal = null) {
-    return await fetch(`${API_BASE}/workspace/${slug}/tts/${chatId}`, {
+  ttsMessage: async function (slug, chatId, signal = null, { brief = false } = {}) {
+    const query = brief ? "?mode=brief" : "";
+    return await fetch(`${API_BASE}/workspace/${slug}/tts/${chatId}${query}`, {
       method: "GET",
       cache: "no-cache",
       headers: baseHeaders(),
