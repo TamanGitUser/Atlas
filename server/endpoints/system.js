@@ -1709,17 +1709,18 @@ function systemEndpoints(app) {
         if (!authorized) {
           if (isBinary || starting) return;
           const auth = JSON.parse(String(data));
-          if (auth?.type !== "auth" || !auth.token) {
+          if (auth?.type !== "auth") {
             sendError("Atlas session authentication is required.");
             return;
           }
           starting = true;
-          // WebSocket connections do not pass through Express middleware, so validate
-          // the supplied Atlas token with the same middleware used by normal API routes.
-          // userFromSession() only resolves multi-user accounts and incorrectly rejects
-          // valid single-user AUTH_TOKEN sessions.
+          // Match normal API authentication exactly. Passwordless single-user
+          // installations are intentionally allowed to have no token; password-
+          // protected single-user and multi-user installations are still validated.
           const authRequest = {
-            header: (name) => name === "Authorization" ? "Bearer " + auth.token : null,
+            header: (name) => name === "Authorization" && auth.token
+              ? "Bearer " + auth.token
+              : null,
           };
           const authResponse = {
             locals: {},
