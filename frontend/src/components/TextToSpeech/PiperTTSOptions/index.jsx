@@ -40,7 +40,7 @@ function PiperTTSModelSelection({ settings }) {
   const [loading, setLoading] = useState(true);
   const [voices, setVoices] = useState([]);
   const [selectedVoice, setSelectedVoice] = useState(
-    settings?.TTSPiperTTSVoiceModel
+    settings?.TTSPiperTTSVoiceModel || "en_US-lessac-high"
   );
 
   function flushVoices() {
@@ -69,7 +69,7 @@ function PiperTTSModelSelection({ settings }) {
     return (
       <div className="flex flex-col w-60">
         <label className="text-white text-sm font-semibold block mb-3">
-          Voice Model Selection
+          Atlas Voice Model
         </label>
         <select
           name="TTSPiperTTSVoiceModel"
