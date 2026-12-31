@@ -53,7 +53,7 @@ const {
 } = require("../utils/middleware/workspaceDeletionProtection");
 
 function briefSpokenReadout(text, maxChars = 360) {
-  const normalized = String(text || "").replace(/\\s+/g, " ").trim();
+  const normalized = String(text || "").replace(/\s+/g, " ").trim();
   if (!normalized) return "";
   const sentences = normalized.match(/[^.!?؟。]+[.!?؟。]?/g) || [normalized];
   let spoken = "";
@@ -65,7 +65,7 @@ function briefSpokenReadout(text, maxChars = 360) {
     else if (!spoken) {
       const clipped = sentence.slice(0, maxChars);
       const lastSpace = clipped.lastIndexOf(" ");
-      spoken = clipped.slice(0, lastSpace > 180 ? lastSpace : maxChars).replace(/[,:;\\-–—]+$/, "") + "…";
+      spoken = clipped.slice(0, lastSpace > 180 ? lastSpace : maxChars).replace(/[,:;–—-]+$/, "") + "…";
     }
     break;
   }
