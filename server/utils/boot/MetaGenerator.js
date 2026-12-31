@@ -53,7 +53,7 @@ class MetaGenerator {
     return [
       {
         tag: "link",
-        props: { rel: "icon", type: "image/webp", href: "/atlas-icon.webp" },
+        props: { type: "image/webp", href: "/atlas-icon.webp" },
         content: null,
       },
       {
