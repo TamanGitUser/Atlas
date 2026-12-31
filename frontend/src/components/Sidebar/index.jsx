@@ -17,13 +17,11 @@ import { createPortal } from "react-dom";
 
 export default function Sidebar() {
   const { user } = useUser();
-  const { logo } = useLogo();
-  const sidebarRef = useRef(null);
   const { showSidebar, setShowSidebar, canToggleSidebar } = useSidebarToggle();
   const [isResizing, setIsResizing] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const stored = Number(window.localStorage.getItem("atlas_sidebar_width"));
-    return Number.isFinite(stored) && stored >= 250 && stored <= 480 ? stored : 292;
+    return Number.isFinite(stored) && stored >= 270 && stored <= 520 ? stored : 292;
   });
   const resizeState = useRef(null);
   const {
@@ -35,8 +33,8 @@ export default function Sidebar() {
   function resizeSidebar(event) {
     if (!resizeState.current) return;
     const nextWidth = Math.max(
-      250,
-      Math.min(480, resizeState.current.width + event.clientX - resizeState.current.x)
+      270,
+      Math.min(520, resizeState.current.width + event.clientX - resizeState.current.x)
     );
     setSidebarWidth(nextWidth);
     window.localStorage.setItem("atlas_sidebar_width", String(Math.round(nextWidth)));
@@ -78,7 +76,7 @@ export default function Sidebar() {
           </div>
           <div
             ref={sidebarRef}
-            className="relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none min-w-[218px] p-[10px] h-[calc(100%-76px)]"
+            className="relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none min-w-[238px] p-[10px] h-[calc(100%-76px)]"
             style={{ width: `calc(${sidebarWidth}px - 32px)` }}
           >
             <div className="flex flex-col h-full overflow-hidden">
@@ -101,8 +99,8 @@ export default function Sidebar() {
             role="separator"
             aria-label="Resize sidebar"
             aria-orientation="vertical"
-            aria-valuemin={250}
-            aria-valuemax={480}
+            aria-valuemin={270}
+            aria-valuemax={520}
             aria-valuenow={Math.round(sidebarWidth)}
             tabIndex={0}
             className="absolute top-0 bottom-0 right-[-3px] z-30 w-[7px] cursor-ew-resize touch-none hover:bg-sky-400/30 active:bg-sky-400/50"
@@ -120,7 +118,7 @@ export default function Sidebar() {
               event.preventDefault();
               const delta = event.key === "ArrowRight" ? 12 : -12;
               setSidebarWidth((width) => {
-                const nextWidth = Math.max(250, Math.min(480, width + delta));
+                const nextWidth = Math.max(270, Math.min(520, width + delta));
                 window.localStorage.setItem("atlas_sidebar_width", String(nextWidth));
                 return nextWidth;
               });
