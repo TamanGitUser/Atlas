@@ -37,6 +37,7 @@ function BatchServerSTT({ sendCommand }) {
   const handsFreeRef = useRef(false);
   const restartTimerRef = useRef(null);
   const ttsActiveRef = useRef(false);
+  const suppressNextRecordingRef = useRef(false);
   const startRef = useRef(null);
 
   const stopListening = useCallback(() => {
@@ -98,6 +99,15 @@ function BatchServerSTT({ sendCommand }) {
         setAudioLevel(0);
         recorderRef.current = null;
 
+        // Assistant playback is not a user utterance. Discard any frames
+        // captured as playback began instead of sending them to Whisper.
+        if (suppressNextRecordingRef.current) {
+          suppressNextRecordingRef.current = false;
+          chunksRef.current = [];
+          setProcessing(false);
+          return;
+        }
+
         const chunks = chunksRef.current;
         chunksRef.current = [];
         if (!chunks.length) {
@@ -153,6 +163,10 @@ function BatchServerSTT({ sendCommand }) {
   useEffect(() => {
     const onTtsStarted = () => {
       ttsActiveRef.current = true;
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        suppressNextRecordingRef.current = true;
+        stopListening();
+      }
       if (restartTimerRef.current) {
         clearTimeout(restartTimerRef.current);
         restartTimerRef.current = null;
