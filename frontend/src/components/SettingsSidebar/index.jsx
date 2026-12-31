@@ -108,23 +108,16 @@ export default function SettingsSidebar() {
           >
             <div className="w-full h-full flex flex-col overflow-x-hidden items-between">
               {/* Header Information */}
-              <div className="flex w-full items-center justify-between gap-x-4">
-                <div className="flex shrink-1 w-fit items-center justify-start">
-                  <img
-                    src={logo}
-                    alt="Logo"
-                    className="rounded w-full max-h-[76px]"
-                    style={{ objectFit: "contain" }}
-                  />
-                </div>
-                <div className="flex gap-x-2 items-center text-slate-500 shrink-0">
-                  <a
-                    href={paths.home()}
-                    className="transition-all duration-300 p-2 rounded-full text-white bg-theme-action-menu-bg hover:bg-theme-action-menu-item-hover hover:border-slate-100 hover:border-opacity-50 border-transparent border"
-                  >
-                    <House className="h-4 w-4" />
-                  </a>
-                </div>
+              <div className="flex w-full items-center">
+                <Link
+                  to={paths.home()}
+                  onClick={() => setShowSidebar(false)}
+                  aria-label="Home"
+                  className="inline-flex items-center gap-3 rounded-lg px-2 py-2 text-theme-text-secondary hover:text-white hover:light:text-theme-text-primary transition-colors"
+                >
+                  <House className="h-6 w-6 flex-shrink-0 text-sky-200" />
+                  <span className="text-base font-semibold">Home</span>
+                </Link>
               </div>
 
               {/* Primary Body */}
@@ -167,14 +160,12 @@ export default function SettingsSidebar() {
       <div className="h-full">
         <Link
           to={paths.home()}
-          className="flex shrink-0 items-center justify-start mx-[20.5px] my-[18px]"
+          aria-label="Home"
+          className="flex shrink-0 items-center justify-start gap-3 mx-[20.5px] my-[18px] rounded-lg px-2 py-2 text-theme-text-secondary hover:text-white hover:light:text-theme-text-primary transition-colors"
           style={{ maxWidth: `calc(${settingsSidebarWidth}px - 48px)` }}
         >
-          <img
-            src={logo}
-            alt="Atlas"
-            className="max-h-[84px] w-auto max-w-full object-contain"
-          />
+          <House className="h-6 w-6 flex-shrink-0 text-sky-200" />
+          <span className="text-base font-semibold">Home</span>
         </Link>
         <div
           ref={sidebarRef}
