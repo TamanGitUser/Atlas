@@ -13,7 +13,10 @@ async function createIcon() {
 
   fs.mkdirSync(outputDirectory, { recursive: true });
   const png = await sharp(fs.readFileSync(source), { density: 384 })
-    .resize(256, 256, {\n      fit: "contain",\n      background: { r: 0, g: 0, b: 0, alpha: 0 },\n    })
+    .resize(256, 256, {
+      fit: "contain",
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    })
     .png()
     .toBuffer();
 
