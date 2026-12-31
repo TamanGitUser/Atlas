@@ -80,7 +80,7 @@ class TinyAsrSTT {
       const args = ["--audio", audioPath, "--models-dir", modelsDir, "--vad", vad, "--lid", lid];
       const result = await run(executable, args);
       const parsed = JSON.parse(result);
-      if (!parsed.text?.trim()) throw new Error("TinyASR did not recognize any words. Check the selected dialect and model.");
+      if (!parsed.text?.trim()) throw new Error("TinyASR did not recognize any words. Check that the matching language pack is downloaded and the microphone input is clear.");
       return parsed.text.trim();
     } finally {
       await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
