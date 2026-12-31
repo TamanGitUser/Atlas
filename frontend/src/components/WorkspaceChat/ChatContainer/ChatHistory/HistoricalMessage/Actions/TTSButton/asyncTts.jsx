@@ -60,6 +60,9 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
     if (!session) return;
     streamRef.current = null;
     session.controller.abort();
+    try { session.source?.stop(); } catch {}
+    try { session.source?.disconnect(); } catch {}
+    if (session.cachedAudioUrl) URL.revokeObjectURL(session.cachedAudioUrl);
     if (session.ownsContext && session.context?.state !== "closed")
       session.context.close().catch(() => {});
     setSpeaking(false);
@@ -151,12 +154,32 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
     const session = {
       controller: new AbortController(),
       context: null,
+      contextResume: null,
+      source: null,
+      cachedAudioUrl: null,
       ownsContext: false,
     };
     streamRef.current = session;
     setLoading(true);
 
     try {
+      // Create/resume AudioContext synchronously during the user's click.
+      // Waiting for the server first can lose Chromium's user-activation grant
+      // and leave the assistant silent even after the audio stream arrives.
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass)
+        throw new Error("Web Audio is not supported by this browser.");
+      const sharedContext = window.__atlasAudioContext;
+      const context =
+        sharedContext && sharedContext.state !== "closed"
+          ? sharedContext
+          : new AudioContextClass();
+      session.context = context;
+      session.ownsContext = context !== sharedContext;
+      session.contextResume = context.resume();
+      await session.contextResume;
+      if (streamRef.current !== session) return;
+
       const audio = await Workspace.ttsMessage(
         slug,
         chatId,
@@ -167,47 +190,50 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
 
       if (!audio) {
         streamRef.current = null;
+        if (session.ownsContext && context.state !== "closed")
+          await context.close().catch(() => {});
         startBrowserFallback(brief);
         return;
       }
 
+      setAutoPlay(false);
       if (audio.url) {
-        streamRef.current = null;
-        setAudioSrc(audio.url);
-        setAudioSrcBrief(brief);
-        setAutoPlay(true);
-        setLoading(false);
+        // Cached responses arrive as WAV/MP3 blobs. Decode them into the
+        // already-active context instead of relying on HTMLAudio autoplay.
+        session.cachedAudioUrl = audio.url;
+        const response = await fetch(audio.url, {
+          signal: session.controller.signal,
+        });
+        if (!response.ok)
+          throw new Error("Could not load cached TTS audio (" + response.status + ").");
+        const audioBuffer = await context.decodeAudioData(
+          await response.arrayBuffer()
+        );
+        if (streamRef.current !== session) return;
 
-        // Cached WAV/MP3 responses use an audio element. Explicitly handle
-        // Chromium autoplay rejection so the hands-free session cannot remain
-        // stuck waiting for a TTS-ended event that will never arrive.
-        setTimeout(() => {
-          playerRef.current?.play().catch((playError) => {
-            if (streamRef.current || fallbackUtteranceRef.current) return;
-            URL.revokeObjectURL(audio.url);
-            setAudioSrc(null);
-            setAudioSrcBrief(null);
-            setAutoPlay(false);
-            startBrowserFallback(
-              brief,
-              "Atlas could not autoplay the cached speech audio: " + playError.message
-            );
-          });
-        }, 0);
+        const source = context.createBufferSource();
+        session.source = source;
+        source.buffer = audioBuffer;
+        source.connect(context.destination);
+        source.addEventListener("ended", async () => {
+          if (streamRef.current !== session) return;
+          streamRef.current = null;
+          session.source = null;
+          if (session.ownsContext && context.state !== "closed")
+            await context.close().catch(() => {});
+          setSpeaking(false);
+          setLoading(false);
+          emitTtsEvent("atlas:tts-ended");
+          setAudioSrc(audio.url);
+          setAudioSrcBrief(brief);
+          session.cachedAudioUrl = null;
+        }, { once: true });
+        setLoading(false);
+        setSpeaking(true);
+        emitTtsEvent("atlas:tts-started");
+        source.start();
         return;
       }
-
-      // Reuse the microphone's already-activated AudioContext during hands-free
-      // sessions. This avoids browser autoplay restrictions on each reply.
-      const sharedContext = window.__atlasAudioContext;
-      const context =
-        sharedContext && sharedContext.state !== "closed"
-          ? sharedContext
-          : new AudioContext();
-      session.context = context;
-      session.ownsContext = context !== sharedContext;
-      await context.resume();
-      setAutoPlay(false);
 
       const wav = await playPcmStream({
         context,
@@ -234,8 +260,11 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
     } catch (error) {
       if (streamRef.current !== session) return;
       streamRef.current = null;
+      try { session.source?.stop(); } catch {}
+      try { session.source?.disconnect(); } catch {}
+      if (session.cachedAudioUrl) URL.revokeObjectURL(session.cachedAudioUrl);
       if (session.ownsContext && session.context?.state !== "closed")
-        session.context.close().catch(() => {});
+        await session.context.close().catch(() => {});
       if (error?.name === "AbortError") return;
       console.warn("Atlas server TTS failed; switching to browser speech:", error);
       startBrowserFallback(brief);
