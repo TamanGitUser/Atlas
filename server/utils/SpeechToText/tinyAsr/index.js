@@ -96,9 +96,13 @@ async function unpackModelDirectory(source) {
   const entries = await fs.readdir(absolute, { withFileTypes: true });
   const files = entries.filter((entry) => entry.isFile() && /\.tzf(?:\.gz)?$/i.test(entry.name));
   if (!files.length) throw new Error("No TinyASR .tzf.gz language packs were found in the selected folder.");
+  const fileSignatures = await Promise.all(files.map(async (file) => {
+    const fileStat = await fs.stat(path.join(absolute, file.name));
+    return `${file.name}:${fileStat.size}:${fileStat.mtimeMs}`;
+  }));
   const fingerprint = crypto.createHash("sha256")
     .update(absolute)
-    .update(files.map((file) => file.name).sort().join("|"))
+    .update(fileSignatures.sort().join("|"))
     .update(String(stat.mtimeMs))
     .digest("hex").slice(0, 16);
   const target = path.join(os.tmpdir(), "atlas-tinyasr-cache", `catalog-${fingerprint}`);
