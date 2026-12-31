@@ -80,7 +80,7 @@ fn model_fingerprint(paths: &[std::path::PathBuf]) -> String {
             .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|duration| duration.as_nanos())
             .unwrap_or(0);
-        format!("{}:{}:{}", path.file_name().unwrap_or_default().to_string_lossy(), size, modified)
+        format!("{}:{}:{}", path.file_name().unwrap().to_string_lossy(), size, modified)
     }).collect::<Vec<_>>().join("|")
 }
 
