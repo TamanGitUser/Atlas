@@ -21,6 +21,17 @@ import ProviderSearchMenu from "@/components/lib/ProviderSearchMenu";
 
 const RECOMMENDED_WHISPER_MODELS = [
   {
+    language: "Multilingual",
+    name: "Whisper large-v3-turbo Q5_0",
+    size: "547 MB",
+    description:
+      "A strong speed/accuracy balance for multilingual speech in whisper.cpp. It is substantially lighter than full Whisper Large-v3 and supports automatic language detection.",
+    downloadUrl:
+      "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
+    action: "Download .bin",
+    compatible: true,
+  },
+  {
     language: "English",
     name: "Whisper Small.en Q5_1",
     size: "190 MB",
@@ -56,11 +67,12 @@ const RECOMMENDED_WHISPER_MODELS = [
 
 const PROVIDERS = [
   {
-    name: "System native",
+    name: "Atlas built-in (browser)",
     value: "native",
     logo: AtlasLogo,
     options: (settings) => <BrowserNative settings={settings} />,
-    description: "Uses your browser's built in STT service if supported.",
+    description:
+      "Uses browser/operating-system speech recognition. It does not load a Xenova Whisper model and needs no local model download.",
   },
   {
     name: "Whisper.cpp (Local)",
@@ -180,9 +192,13 @@ export default function SpeechToTextProvider({ settings }) {
             </p>
           </div>
           <p className="text-xs leading-[18px] font-base text-white text-opacity-60">
-            Select how Atlas transcribes microphone input. Local Whisper.cpp
-            uses files already on the host machine and does not copy model
-            weights.
+            Select how Atlas transcribes microphone input. Atlas built-in uses
+            your browser's speech recognition; it does not run Xenova Whisper
+            Large. Gemini TTS is a speech-output voice, not a transcription
+            model. For fast offline transcription on this PC, TinyASR (Local)
+            is the first option to try. Whisper.cpp offers selectable local
+            Whisper models, including the multilingual large-v3-turbo Q5 model
+            below.
           </p>
         </div>
         <div className="w-full justify-end flex">
@@ -409,7 +425,7 @@ export default function SpeechToTextProvider({ settings }) {
                   <option value="vi">Vietnamese</option>
                 </select>
                 <p className="text-xs leading-[18px] text-white/50 mt-2 max-w-2xl">
-                  Select the language you will speak. Explicit selection avoids short-clip language-detection mistakes. Use a multilingual model such as ggml-base.bin for languages other than English.
+                  Select the language you will speak. Explicit selection avoids short-clip language-detection mistakes. Use a multilingual model such as large-v3-turbo Q5_0 or ggml-base.bin for languages other than English.
                 </p>
               </div>
               <div>
