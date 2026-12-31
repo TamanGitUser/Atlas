@@ -33,6 +33,27 @@ export default function SettingsSidebar() {
   const sidebarRef = useRef(null);
   const [showSidebar, setShowSidebar] = useState(false);
   const [showBgOverlay, setShowBgOverlay] = useState(false);
+  const [isResizingSettingsSidebar, setIsResizingSettingsSidebar] = useState(false);
+  const [settingsSidebarWidth, setSettingsSidebarWidth] = useState(() => {
+    const stored = Number(window.localStorage.getItem("atlas_settings_sidebar_width"));
+    return Number.isFinite(stored) && stored >= 270 && stored <= 520 ? stored : 292;
+  });
+  const settingsResizeState = useRef(null);
+
+  function resizeSettingsSidebar(event) {
+    if (!settingsResizeState.current) return;
+    const nextWidth = Math.max(
+      270,
+      Math.min(520, settingsResizeState.current.width + event.clientX - settingsResizeState.current.x)
+    );
+    setSettingsSidebarWidth(nextWidth);
+    window.localStorage.setItem("atlas_settings_sidebar_width", String(Math.round(nextWidth)));
+  }
+
+  function stopResizingSettingsSidebar() {
+    settingsResizeState.current = null;
+    setIsResizingSettingsSidebar(false);
+  }
 
   useEffect(() => {
     function handleBg() {
@@ -135,24 +156,32 @@ export default function SettingsSidebar() {
   }
 
   return (
-    <>
-      <div>
+    <div
+      className="relative h-full shrink-0"
+      style={{
+        width: settingsSidebarWidth,
+        flexBasis: settingsSidebarWidth,
+        transition: isResizingSettingsSidebar ? "none" : "width 180ms ease",
+      }}
+    >
+      <div className="h-full">
         <Link
           to={paths.home()}
           className="flex shrink-0 items-center justify-start mx-[20.5px] my-[18px]"
+          style={{ maxWidth: `calc(${settingsSidebarWidth}px - 48px)` }}
         >
           <img
             src={logo}
-            alt="Logo"
-            className="rounded max-h-[24px]"
-            style={{ objectFit: "contain" }}
+            alt="Atlas"
+            className="max-h-[42px] w-auto max-w-full object-contain"
           />
         </Link>
         <div
           ref={sidebarRef}
-          className="transition-all duration-500 relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none min-w-[250px] p-[10px] h-[calc(100%-76px)]"
+          className="relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none p-[10px] h-[calc(100%-76px)]"
+          style={{ width: `calc(${settingsSidebarWidth}px - 32px)` }}
         >
-          <div className="w-full h-full flex flex-col overflow-x-hidden items-between min-w-[235px]">
+          <div className="w-full h-full flex flex-col overflow-x-hidden items-between min-w-0">
             <div className="text-theme-text-secondary text-sm font-medium uppercase mt-[4px] mb-0 ml-2">
               {t("settings.title")}
             </div>
@@ -179,7 +208,42 @@ export default function SettingsSidebar() {
           </div>
         </div>
       </div>
-    </>
+      <div
+        role="separator"
+        aria-label="Resize settings sidebar"
+        aria-orientation="vertical"
+        aria-valuemin={270}
+        aria-valuemax={520}
+        aria-valuenow={Math.round(settingsSidebarWidth)}
+        tabIndex={0}
+        className="absolute top-0 bottom-0 right-[-3px] z-30 w-[7px] cursor-ew-resize touch-none hover:bg-sky-400/30 active:bg-sky-400/50"
+        onPointerDown={(event) => {
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          settingsResizeState.current = {
+            x: event.clientX,
+            width: settingsSidebarWidth,
+          };
+          setIsResizingSettingsSidebar(true);
+        }}
+        onPointerMove={resizeSettingsSidebar}
+        onPointerUp={stopResizingSettingsSidebar}
+        onPointerCancel={stopResizingSettingsSidebar}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          const delta = event.key === "ArrowRight" ? 12 : -12;
+          setSettingsSidebarWidth((width) => {
+            const nextWidth = Math.max(270, Math.min(520, width + delta));
+            window.localStorage.setItem(
+              "atlas_settings_sidebar_width",
+              String(nextWidth)
+            );
+            return nextWidth;
+          });
+        }}
+      />
+    </div>
   );
 }
 
