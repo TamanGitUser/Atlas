@@ -428,6 +428,14 @@ ipcMain.handle("atlas:select-file", async (_event, purpose) => {
   return result.canceled ? null : result.filePaths[0] || null;
 });
 
+ipcMain.handle("atlas:select-folder", async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Select the TinyASR language-pack folder",
+    properties: ["openDirectory"],
+  });
+  return result.canceled ? null : result.filePaths[0] || null;
+});
+
 async function stopChild(child, name) {
   if (!child || child.exitCode !== null) return;
   log(`Stopping ${name}.`);
