@@ -86,7 +86,8 @@ export default function NativeTTSMessage({ chatId, message }) {
     return () => {
       window.removeEventListener("atlas:tts-play-chat", playChat);
       window.removeEventListener("atlas:tts-interrupt", interrupt);
-      stopSpeech(false);
+      utteranceRef.current = null;
+      window.speechSynthesis?.cancel();
     };
   }, [chatId, message]);
 
