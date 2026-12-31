@@ -118,64 +118,108 @@ fn bytes_to_samples(bytes: &[u8]) -> Vec<f32> {
     bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect()
 }
 
-fn stream_main(args: &[String]) {
-    let model_path = arg(args, "--model");
-    let vad_path = arg(args, "--vad");
-    let language = arg(args, "--language");
-    let lid_path = args.iter().position(|v| v == "--lid").and_then(|i| args.get(i + 1)).cloned();
-    let vad_bytes = fs::read(&vad_path).unwrap_or_else(|e| fail(format!("Cannot read Silero VAD model: {e}")));
-    let mut models = Models::load_file(&model_path, &vad_path).unwrap_or_else(|e| fail(format!("TinyASR model load failed: {e}")));
-    models.set_threads(std::thread::available_parallelism().map(|n| n.get().min(4)).unwrap_or(2));
-    let mut input = io::stdin();
-    let mut initial_bytes = Vec::new();
 
-    let selected_language = if language.eq_ignore_ascii_case("auto") {
-        let lid_file = lid_path.unwrap_or_else(|| fail("Automatic language detection requires the TinyLID model file."));
-        let mut detector = lid::Model::from_bytes(&fs::read(lid_file).unwrap_or_else(|e| fail(format!("Cannot read TinyLID model: {e}"))))
-            .unwrap_or_else(|e| fail(format!("TinyLID model load failed: {e}")));
-        detector.set_vad(&vad_bytes).unwrap_or_else(|e| fail(format!("TinyLID VAD setup failed: {e}")));
-        let supported_languages = models.langs();
-        let mut buf = [0u8; 8192];
-        let mut bytes_since_check = 0usize;
+fn optional_arg(args: &[String], name: &str) -> Option<String> {
+    args.iter().position(|v| v == name).and_then(|i| args.get(i + 1)).cloned()
+}
 
-        loop {
-            let n = input.read(&mut buf).unwrap_or_else(|e| fail(format!("Could not read live audio: {e}")));
-            if n == 0 {
-                fail("Live audio ended before TinyLID could detect a supported language.");
-            }
-            initial_bytes.extend_from_slice(&buf[..n]);
-            bytes_since_check += n;
-
-            // Keep the most recent 10 seconds so a pause before speaking does not break auto-detection.
-            if initial_bytes.len() > 320000 {
-                let excess = initial_bytes.len() - 320000;
-                let remove = (excess + 1) & !1;
-                initial_bytes.drain(..remove.min(initial_bytes.len()));
-            }
-
-            // Check every 500 ms after at least one second of audio.
-            if initial_bytes.len() >= 32000 && bytes_since_check >= 16000 {
-                bytes_since_check = 0;
-                let samples = bytes_to_samples(&initial_bytes);
-                if let Some((detected_language, _)) = detector.detect(&samples, &supported_languages) {
-                    break detected_language;
-                }
+fn model_catalog(model_dir: Option<&str>, model_file: Option<&str>, vad_path: &str) -> Vec<(std::path::PathBuf, Vec<String>)> {
+    let mut paths = Vec::new();
+    if let Some(dir) = model_dir {
+        let entries = fs::read_dir(dir).unwrap_or_else(|e| fail(format!("Cannot read TinyASR model folder: {e}")));
+        for entry in entries {
+            let path = entry.unwrap_or_else(|e| fail(format!("Cannot read model folder entry: {e}"))).path();
+            if path.is_file() && path.extension().and_then(|v| v.to_str()).map(|v| v.eq_ignore_ascii_case("tzf")).unwrap_or(false) {
+                paths.push(path);
             }
         }
+        paths.sort();
+    } else if let Some(file) = model_file {
+        paths.push(std::path::PathBuf::from(file));
     } else {
-        language.clone()
-    };
+        fail("Missing --models-dir (folder containing all .tzf packs) or --model.");
+    }
+    if paths.is_empty() { fail("No TinyASR .tzf model packs were found in the selected folder."); }
 
+    let mut catalog = Vec::new();
+    for path in paths {
+        let models = Models::load_file(&path, vad_path)
+            .unwrap_or_else(|e| fail(format!("TinyASR model load failed for {}: {e}", path.display())));
+        let langs = models.langs().iter().map(|lang| lang.to_string()).collect::<Vec<_>>();
+        catalog.push((path, langs));
+    }
+    catalog
+}
+
+fn supported_languages(catalog: &[(std::path::PathBuf, Vec<String>)]) -> Vec<String> {
+    let mut languages = Vec::new();
+    for (_, pack_languages) in catalog {
+        for language in pack_languages {
+            if !languages.iter().any(|existing: &String| existing.eq_ignore_ascii_case(language)) {
+                languages.push(language.clone());
+            }
+        }
+    }
+    languages
+}
+
+fn detect_language(audio: &[f32], vad: &[u8], lid_path: Option<String>, supported: &[String]) -> String {
+    let lid_file = lid_path.unwrap_or_else(|| fail("Automatic language detection requires the TinyLID model file."));
+    let mut detector = lid::Model::from_bytes(&fs::read(lid_file).unwrap_or_else(|e| fail(format!("Cannot read TinyLID model: {e}"))))
+        .unwrap_or_else(|e| fail(format!("TinyLID model load failed: {e}")));
+    detector.set_vad(vad).unwrap_or_else(|e| fail(format!("TinyLID VAD setup failed: {e}")));
+    let supported_refs = supported.iter().map(|lang| lang.as_str()).collect::<Vec<_>>();
+    detector.detect(audio, &supported_refs).map(|(lang, _)| lang)
+        .unwrap_or_else(|| fail("TinyLID could not identify a language supported by the downloaded TinyASR model packs."))
+}
+
+fn model_for_language<'a>(catalog: &'a [(std::path::PathBuf, Vec<String>)], language: &str) -> &'a std::path::Path {
+    catalog.iter()
+        .find(|(_, langs)| langs.iter().any(|lang| lang.eq_ignore_ascii_case(language)))
+        .map(|(path, _)| path.as_path())
+        .unwrap_or_else(|| fail(format!("No downloaded TinyASR model pack supports detected language {language}.")))
+}
+
+fn stream_main(args: &[String]) {
+    let model_dir = optional_arg(args, "--models-dir");
+    let model_file = optional_arg(args, "--model");
+    let vad_path = arg(args, "--vad");
+    let lid_path = optional_arg(args, "--lid");
+    let vad_bytes = fs::read(&vad_path).unwrap_or_else(|e| fail(format!("Cannot read Silero VAD model: {e}")));
+    let catalog = model_catalog(model_dir.as_deref(), model_file.as_deref(), &vad_path);
+    let supported = supported_languages(&catalog);
+    let mut input = io::stdin();
+    let mut initial_bytes = Vec::new();
+    let mut buf = [0u8; 8192];
+    let mut bytes_since_check = 0usize;
+    let selected_language = loop {
+        let n = input.read(&mut buf).unwrap_or_else(|e| fail(format!("Could not read live audio: {e}")));
+        if n == 0 { fail("Live audio ended before TinyLID could detect a supported language."); }
+        initial_bytes.extend_from_slice(&buf[..n]);
+        bytes_since_check += n;
+        if initial_bytes.len() > 320000 {
+            let excess = initial_bytes.len() - 320000;
+            let remove = (excess + 1) & !1;
+            initial_bytes.drain(..remove.min(initial_bytes.len()));
+        }
+        if initial_bytes.len() >= 32000 && bytes_since_check >= 16000 {
+            bytes_since_check = 0;
+            let samples = bytes_to_samples(&initial_bytes);
+            if let Some(lang) = detect_language_if_available(&samples, &vad_bytes, lid_path.as_deref(), &supported) {
+                break lang;
+            }
+        }
+    };
+    let selected_path = model_for_language(&catalog, &selected_language);
+    let mut models = Models::load_file(selected_path, &vad_path)
+        .unwrap_or_else(|e| fail(format!("Could not load model for {selected_language}: {e}")));
+    models.set_threads(std::thread::available_parallelism().map(|n| n.get().min(4)).unwrap_or(2));
     let mut session = Session::new(&models, &selected_language, Options::default())
-        .unwrap_or_else(|e| fail(format!("TinyASR does not support language {selected_language}: {e}")));
+        .unwrap_or_else(|e| fail(format!("TinyASR does not support detected language {selected_language}: {e}")));
     let mut committed = String::new();
     let mut partial = String::new();
+    handle_stream_events(session.push(&bytes_to_samples(&initial_bytes)), &mut committed, &mut partial);
 
-    if !initial_bytes.is_empty() {
-        handle_stream_events(session.push(&bytes_to_samples(&initial_bytes)), &mut committed, &mut partial);
-    }
-
-    let mut buf = [0u8; 8192];
     let mut carry: Option<u8> = None;
     loop {
         let n = input.read(&mut buf).unwrap_or_else(|e| fail(format!("Could not read live audio: {e}")));
@@ -189,45 +233,40 @@ fn stream_main(args: &[String]) {
             handle_stream_events(session.push(&samples), &mut committed, &mut partial);
         }
     }
-
     handle_stream_events(session.finish(), &mut committed, &mut partial);
     emit_transcript(&committed, &partial, true);
 }
 
-fn main() {
-    let stream_args: Vec<String> = env::args().collect();
-    if stream_args.iter().any(|v| v == "--stream") { stream_main(&stream_args); return; }
-    let args: Vec<String> = env::args().collect();
-    let audio_path = arg(&args, "--audio");
-    let model_path = arg(&args, "--model");
-    let vad_path = arg(&args, "--vad");
-    let language = arg(&args, "--language");
-    let lid_path = args.iter().position(|v| v == "--lid").and_then(|i| args.get(i + 1)).cloned();
+fn detect_language_if_available(audio: &[f32], vad: &[u8], lid_path: Option<&str>, supported: &[String]) -> Option<String> {
+    let lid_file = lid_path?;
+    let mut detector = lid::Model::from_bytes(&fs::read(lid_file).ok()?).ok()?;
+    detector.set_vad(vad).ok()?;
+    let refs = supported.iter().map(|lang| lang.as_str()).collect::<Vec<_>>();
+    detector.detect(audio, &refs).map(|(lang, _)| lang)
+}
 
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    if args.iter().any(|v| v == "--stream") { stream_main(&args); return; }
+    let audio_path = arg(&args, "--audio");
+    let model_dir = optional_arg(&args, "--models-dir");
+    let model_file = optional_arg(&args, "--model");
+    let vad_path = arg(&args, "--vad");
+    let lid_path = optional_arg(&args, "--lid");
     let audio = read_wav(&audio_path);
     if audio.is_empty() { fail("WAV contains no audio samples."); }
     let vad = fs::read(&vad_path).unwrap_or_else(|e| fail(format!("Cannot read Silero VAD model: {e}")));
-    let models = Models::load_file(&model_path, &vad_path).unwrap_or_else(|e| fail(format!("TinyASR model load failed: {e}")));
-
-    let selected_language = if language.eq_ignore_ascii_case("auto") {
-        let lid_file = lid_path.unwrap_or_else(|| fail("Automatic language detection requires the TinyLID model file."));
-        let mut detector = lid::Model::from_bytes(&fs::read(lid_file).unwrap_or_else(|e| fail(format!("Cannot read TinyLID model: {e}"))))
-            .unwrap_or_else(|e| fail(format!("TinyLID model load failed: {e}")));
-        detector.set_vad(&vad).unwrap_or_else(|e| fail(format!("TinyLID VAD setup failed: {e}")));
-        let supported = models.langs();
-        detector.detect(&audio, &supported).map(|(lang, _)| lang)
-            .unwrap_or_else(|| fail("TinyLID could not detect speech in a language supported by the selected TinyASR model. Select Sorani or Kurmanji manually and retry."))
-    } else {
-        language
-    };
-
-    let mut models = models;
+    let catalog = model_catalog(model_dir.as_deref(), model_file.as_deref(), &vad_path);
+    let supported = supported_languages(&catalog);
+    let selected_language = detect_language(&audio, &vad, lid_path, &supported);
+    let selected_path = model_for_language(&catalog, &selected_language);
+    let mut models = Models::load_file(selected_path, &vad_path)
+        .unwrap_or_else(|e| fail(format!("Could not load model for {selected_language}: {e}")));
     models.set_threads(std::thread::available_parallelism().map(|n| n.get().min(4)).unwrap_or(2));
     let mut transcription = Transcription::new(&models, &selected_language, 1)
-        .unwrap_or_else(|e| fail(format!("TinyASR does not support language {selected_language}: {e}")));
+        .unwrap_or_else(|e| fail(format!("TinyASR does not support detected language {selected_language}: {e}")));
     transcription.push(&audio);
     transcription.finish();
-
     let mut text = String::new();
     for piece in transcription {
         for word in piece {
@@ -235,5 +274,5 @@ fn main() {
             text.push_str(&word.text);
         }
     }
-    println!("{{\"language\":\"{}\",\"text\":\"{}\"}}", json_escape(&selected_language), json_escape(text.trim()));
+    println!("{{\\"language\\":\\"{}\\",\\"text\\":\\"{}\\"}}", json_escape(&selected_language), json_escape(text.trim()));
 }
