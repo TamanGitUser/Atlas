@@ -247,7 +247,7 @@ fn stream_main(args: &[String]) {
     let model_dir = optional_arg(args, "--models-dir");
     let model_file = optional_arg(args, "--model");
     let vad_path = arg(args, "--vad");
-    let lid_path = arg(args, "--lid")
+    let lid_path = optional_arg(args, "--lid")
         .unwrap_or_else(|| fail("Automatic language detection requires the TinyLID model file."));
     let vad_bytes = fs::read(&vad_path)
         .unwrap_or_else(|e| fail(format!("Cannot read Silero VAD model: {e}")));
