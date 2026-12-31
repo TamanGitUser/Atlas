@@ -272,5 +272,5 @@ fn main() {
             text.push_str(&word.text);
         }
     }
-    println!("{{\\"language\\":\\"{}\\",\\"text\\":\\"{}\\"}}", json_escape(&selected_language), json_escape(text.trim()));
+    println!("{{\"language\":\"{}\",\"text\":\"{}\"}}", json_escape(&selected_language), json_escape(text.trim()));
 }
