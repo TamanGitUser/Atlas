@@ -572,7 +572,6 @@ const SystemSettings = {
 
       // Gemini TTS
       TTSGeminiProjectId: process.env.TTS_GEMINI_PROJECT_ID || "",
-      TTSGeminiCredentialsPath: process.env.TTS_GEMINI_CREDENTIALS_PATH || "",
       TTSGeminiLocation: process.env.TTS_GEMINI_LOCATION || "eu",
       TTSGeminiModel: process.env.TTS_GEMINI_MODEL || "gemini-3.8-flash-lite-tts",
       TTSGeminiVoiceModel: process.env.TTS_GEMINI_VOICE_MODEL || "Achird",
