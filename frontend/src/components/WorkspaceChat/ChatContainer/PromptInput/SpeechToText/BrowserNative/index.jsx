@@ -21,7 +21,9 @@ export default function BrowserNativeSTT({ sendCommand }) {
   const previousTranscriptRef = useRef("");
   const handsFreeRef = useRef(false);
   const [handsFree, setHandsFree] = useState(false);
-  const [ttsActive, setTtsActive] = useState(false);
+  const listeningRef = useRef(listening);
+  const startRef = useRef(null);
+  useEffect(() => { listeningRef.current = listening; }, [listening]);
   const {
     transcript,
     listening,
@@ -35,7 +37,7 @@ export default function BrowserNativeSTT({ sendCommand }) {
 
   function startSTTSession(force = false) {
     if (!handsFreeRef.current && !force) return;
-    if (ttsActive || !isMicrophoneAvailable) {
+    if (!isMicrophoneAvailable) {
       alert(
         "AnythingLLM does not have access to microphone. Please enable for this site to use this feature."
       );
@@ -97,15 +99,20 @@ export default function BrowserNativeSTT({ sendCommand }) {
     else endSTTSession();
   };
 
+  startRef.current = startSTTSession;
+
   useEffect(() => {
     const onTtsStarted = () => {
-      setTtsActive(true);
       SpeechRecognition.stopListening();
       if (timeout) clearTimeout(timeout);
     };
     const onTtsEnded = () => {
-      setTtsActive(false);
-      if (handsFreeRef.current) setTimeout(() => startSTTSession(true), 450);
+      if (handsFreeRef.current) {
+        setTimeout(() => {
+          if (handsFreeRef.current && !listeningRef.current && startRef.current)
+            startRef.current(true);
+        }, 450);
+      }
     };
     const onAssistantComplete = (event) => {
       if (!handsFreeRef.current) return;
