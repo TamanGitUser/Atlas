@@ -303,7 +303,8 @@ fn stream_main(args: &[String]) {
         while audio.len() >= next_start + WINDOW {
             let end = next_start + WINDOW;
             let detection_audio = if committed_until == 0 {
-                &audio[..end.min(audio.len())]
+                let probe_end = (next_start + WINDOW + HOP).min(audio.len());
+                &audio[next_start..probe_end]
             } else {
                 &audio[next_start..end]
             };
@@ -407,19 +408,10 @@ fn main() {
             &supported_refs,
             last_language.as_deref(),
         );
-        let Some(language) = language else {
-            if last_language.is_none() {
-                let probe_end = (next_start + WINDOW + HOP).min(audio.len());
-                if let Some((detected, _)) = detector.detect(&audio[..probe_end], &supported_refs) {
-                    last_language = Some(detected);
-                }
-            }
-            if last_language.is_none() {
-                next_start += HOP;
-                continue;
-            }
-            last_language.clone().unwrap()
-        };
+        let language = language.or_else(|| {
+            let probe_end = (next_start + WINDOW + HOP).min(audio.len());
+            detector.detect(&audio[..probe_end], &supported_refs).map(|(detected, _)| detected)
+        }).unwrap_or_else(|| fail("TinyLID could not identify a supported language in the recording."));
         let commit_to = (next_start + HOP).min(audio.len());
         transcribe_window(
             window,
