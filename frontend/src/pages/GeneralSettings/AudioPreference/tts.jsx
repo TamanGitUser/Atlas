@@ -28,11 +28,11 @@ const PROVIDERS = [
     description: "Uses your browser's built in TTS service if supported.",
   },
   {
-    name: "Gemini TTS",
+    name: "Gemini 3.8 Flash-Lite (recommended)",
     value: "gemini",
     logo: AtlasLogo,
     options: (settings) => <GeminiTTSOptions settings={settings} />,
-    description: "Google Gemini 3.8 streaming TTS with prebuilt and Extended Voice Library voices.",
+    description: "High-quality, low-latency streaming speech. Requires a Google Cloud project and credentials; browser speech is used as a fallback.",
   },
   {
     name: "OpenAI",
@@ -77,7 +77,7 @@ export default function TextToSpeechProvider({ settings }) {
   const [saving, setSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(
-    settings?.TextToSpeechProvider || "native"
+    settings?.TextToSpeechProvider || "gemini"
   );
 
   const handleSubmit = async (e) => {
