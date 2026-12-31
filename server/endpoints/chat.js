@@ -95,7 +95,7 @@ function chatEndpoints(app) {
           Embedder: process.env.EMBEDDING_ENGINE || "inherit",
           VectorDbSelection: process.env.VECTOR_DB || "lancedb",
           multiModal: Array.isArray(attachments) && attachments?.length !== 0,
-          TTSSelection: process.env.TTS_PROVIDER || "native",
+          TTSSelection: process.env.TTS_PROVIDER || "piper_local",
           LLMModel: getModelTag(),
         });
 
@@ -207,7 +207,7 @@ function chatEndpoints(app) {
           Embedder: process.env.EMBEDDING_ENGINE || "inherit",
           VectorDbSelection: process.env.VECTOR_DB || "lancedb",
           multiModal: Array.isArray(attachments) && attachments?.length !== 0,
-          TTSSelection: process.env.TTS_PROVIDER || "native",
+          TTSSelection: process.env.TTS_PROVIDER || "piper_local",
           LLMModel: getModelTag(),
         });
 
