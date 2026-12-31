@@ -20,6 +20,7 @@ export default function Sidebar() {
   const { logo } = useLogo();
   const sidebarRef = useRef(null);
   const { showSidebar, setShowSidebar, canToggleSidebar } = useSidebarToggle();
+  const [isResizing, setIsResizing] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const stored = Number(window.localStorage.getItem("atlas_sidebar_width"));
     return Number.isFinite(stored) && stored >= 250 && stored <= 480 ? stored : 292;
@@ -43,6 +44,7 @@ export default function Sidebar() {
 
   function stopResizing() {
     resizeState.current = null;
+    setIsResizing(false);
   }
 
   return (
@@ -51,7 +53,7 @@ export default function Sidebar() {
         style={{
           width: showSidebar ? `${sidebarWidth}px` : "0px",
           paddingInlineStart: showSidebar ? "0px" : "16px",
-          transition: resizeState.current ? "none" : "width 180ms ease",
+          transition: isResizing ? "none" : "width 180ms ease",
         }}
         className="relative shrink-0 h-full"
       >
@@ -108,6 +110,7 @@ export default function Sidebar() {
               event.preventDefault();
               event.currentTarget.setPointerCapture(event.pointerId);
               resizeState.current = { x: event.clientX, width: sidebarWidth };
+              setIsResizing(true);
             }}
             onPointerMove={resizeSidebar}
             onPointerUp={stopResizing}
