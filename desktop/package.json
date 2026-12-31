@@ -1,6 +1,6 @@
 {
   "name": "atlas-desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Atlas local-first AI workspace for Windows",
   "main": "main.cjs",
