@@ -21,9 +21,7 @@ export default function BrowserNativeSTT({ sendCommand }) {
   const previousTranscriptRef = useRef("");
   const handsFreeRef = useRef(false);
   const [handsFree, setHandsFree] = useState(false);
-  const listeningRef = useRef(listening);
   const startRef = useRef(null);
-  useEffect(() => { listeningRef.current = listening; }, [listening]);
   const {
     transcript,
     listening,
@@ -34,6 +32,8 @@ export default function BrowserNativeSTT({ sendCommand }) {
   } = useSpeechRecognition({
     clearTranscriptOnListen: true,
   });
+  const listeningRef = useRef(listening);
+  useEffect(() => { listeningRef.current = listening; }, [listening]);
 
   function startSTTSession(force = false) {
     if (!handsFreeRef.current && !force) return;
@@ -138,7 +138,7 @@ export default function BrowserNativeSTT({ sendCommand }) {
           return;
         }
         if (++attempts < 24) setTimeout(playResponse, 250);
-        else if (handsFreeRef.current) startSTTSession(true);
+        else if (handsFreeRef.current && startRef.current) startRef.current(true);
       };
       setTimeout(playResponse, 350);
     };
