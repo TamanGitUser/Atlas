@@ -1,5 +1,5 @@
 function getTTSProvider() {
-  const provider = process.env.TTS_PROVIDER || "openai";
+  const provider = process.env.TTS_PROVIDER || "gemini";
   switch (provider) {
     case "openai":
       const { OpenAiTTS } = require("./openAi");
