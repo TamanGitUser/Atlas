@@ -78,7 +78,13 @@ export default function VoiceModelPicker({ workspace }) {
     provider === "ollama" &&
     !!selectedModel &&
     !loading &&
+    !modelLoadError &&
     !options.some((model) => model.id === selectedModel);
+  const statusMessage = modelLoadError
+    ? `Could not fetch models from ${provider}: ${modelLoadError}`
+    : selectedModelIsMissing
+      ? `The selected model ${selectedModel} is not listed by Ollama. Check that it is installed and refresh the list.`
+      : "";
 
   async function changeModel(event) {
     const model = event.target.value;
@@ -104,7 +110,7 @@ export default function VoiceModelPicker({ workspace }) {
   return (
     <div
       className="relative flex items-center gap-x-1"
-      title="Choose the AI model for voice-transcribed text. Atlas handles speech recognition and speech playback separately."
+      title={statusMessage || "Choose the AI model for voice-transcribed text. Atlas handles speech recognition and speech playback separately."}
     >
       <select
         aria-label="Voice response model"
@@ -115,11 +121,13 @@ export default function VoiceModelPicker({ workspace }) {
       >
         {loading ? <option value={selectedModel}>Loading models…</option> : null}
         {!loading && options.length === 0 ? (
-          <option value="">No models found</option>
+          <option value="">
+            {modelLoadError ? "Could not load models" : "No models found"}
+          </option>
         ) : null}
         {selectedModel && !options.some((model) => model.id === selectedModel) && (
           <option value={selectedModel} key={selectedModel}>
-            {selectedModel}
+            {selectedModel}{selectedModelIsMissing ? " (not found)" : ""}
           </option>
         )}
         {options.map((model) => (
