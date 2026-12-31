@@ -1245,3 +1245,32 @@ html:lang(ku) select,
 html:lang(ku) textarea {
   font-family: "Atlas Leraw", "plus-jakarta-sans", sans-serif;
 }
+
+
+/* Right-to-left language support. Direction is set from the active UI locale
+   in i18n.js; logical alignment keeps mixed-script content readable. */
+html[dir="rtl"] body {
+  direction: rtl;
+  text-align: start;
+}
+
+html[dir="rtl"] :is(input, textarea, select, [contenteditable="true"]) {
+  direction: rtl;
+  text-align: start;
+}
+
+html[dir="rtl"] :is(.markdown, .prose) {
+  direction: rtl;
+  text-align: start;
+}
+
+html[dir="rtl"] :is(pre, code, kbd, samp, .language-json, .language-bash) {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: isolate;
+}
+
+/* Keep mixed English/URL fragments from changing the surrounding paragraph direction. */
+html[dir="rtl"] :is(a, .url, [dir="ltr"]) {
+  unicode-bidi: isolate;
+}
