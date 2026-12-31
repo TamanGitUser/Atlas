@@ -5,6 +5,7 @@ import showToast from "@/utils/toast";
 import { useTranslation } from "react-i18next";
 import playPcmStream from "./pcmStream";
 import messageToSpeech from "@/utils/chat/messageToSpeech";
+import selectPreferredSpeechVoice from "@/utils/chat/selectPreferredSpeechVoice";
 
 let browserFallbackWarningShown = false;
 
@@ -88,7 +89,13 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
 
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(spokenText);
-    utterance.lang = navigator.language || "en";
+    const preferredVoice = selectPreferredSpeechVoice(navigator.language || "en-US");
+    if (preferredVoice) {
+      utterance.voice = preferredVoice;
+      utterance.lang = preferredVoice.lang || navigator.language || "en-US";
+    } else {
+      utterance.lang = navigator.language || "en-US";
+    }
     utterance.rate = 1;
     fallbackUtteranceRef.current = utterance;
     utterance.onstart = () => {
@@ -170,6 +177,23 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
         setAudioSrcBrief(brief);
         setAutoPlay(true);
         setLoading(false);
+
+        // Cached WAV/MP3 responses use an audio element. Explicitly handle
+        // Chromium autoplay rejection so the hands-free session cannot remain
+        // stuck waiting for a TTS-ended event that will never arrive.
+        setTimeout(() => {
+          playerRef.current?.play().catch((playError) => {
+            if (streamRef.current || fallbackUtteranceRef.current) return;
+            URL.revokeObjectURL(audio.url);
+            setAudioSrc(null);
+            setAudioSrcBrief(null);
+            setAutoPlay(false);
+            startBrowserFallback(
+              brief,
+              "Atlas could not autoplay the cached speech audio: " + playError.message
+            );
+          });
+        }, 0);
         return;
       }
 
