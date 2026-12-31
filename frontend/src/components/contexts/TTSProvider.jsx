@@ -19,13 +19,13 @@ const TTSProviderContext = createContext();
  */
 export function TTSProvider({ children }) {
   const [settings, setSettings] = useState({});
-  const [provider, setProvider] = useState("gemini");
+  const [provider, setProvider] = useState("piper_local");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function getSettings() {
       const _settings = await System.keys();
-      setProvider(_settings?.TextToSpeechProvider ?? "gemini");
+      setProvider(_settings?.TextToSpeechProvider ?? "piper_local");
       setSettings(_settings);
       setLoading(false);
     }
