@@ -15,7 +15,7 @@ const FFT_SIZE = 2048;
  * @param {number} [options.speechThreshold]
  * @param {(level:number)=>void} [options.onLevel]
  */
-export default function useSilenceDetector(stream, { onSilence, onSpeech, silenceMs, onLevel, speechThreshold = RMS_THRESHOLD }) {
+export default function useSilenceDetector(stream, { onSilence, onSpeech, silenceMs, onLevel, speechThreshold = RMS_THRESHOLD, paused = false }) {
   const onSilenceRef = useRef(onSilence);
   const onLevelRef = useRef(onLevel);
   const onSpeechRef = useRef(onSpeech);
@@ -26,7 +26,7 @@ export default function useSilenceDetector(stream, { onSilence, onSpeech, silenc
   }, [onSilence, onLevel, onSpeech]);
 
   useEffect(() => {
-    if (!stream) return;
+    if (!stream || paused) return;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
 
@@ -92,5 +92,5 @@ export default function useSilenceDetector(stream, { onSilence, onSpeech, silenc
       if (silenceTimer) clearTimeout(silenceTimer);
       if (ctx.state !== "closed") ctx.close().catch(() => {});
     };
-  }, [stream, silenceMs, speechThreshold]);
+  }, [stream, silenceMs, speechThreshold, paused]);
 }

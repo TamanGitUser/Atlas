@@ -71,7 +71,7 @@ export default function SettingsSidebar() {
   if (isMobile) {
     return (
       <>
-        <div className="fixed top-0 left-0 right-0 z-10 flex justify-between items-center px-4 py-2 bg-zinc-925 light:bg-white text-theme-text-secondary shadow-lg h-16">
+        <div className="fixed top-0 left-0 right-0 z-10 flex justify-between items-center px-4 py-2 bg-zinc-925 light:bg-white text-theme-text-secondary shadow-lg h-[88px]">
           <button
             onClick={() => setShowSidebar(true)}
             className="rounded-md p-2 flex items-center justify-center text-theme-text-secondary"
@@ -82,8 +82,8 @@ export default function SettingsSidebar() {
             <img
               src={logo}
               alt="Logo"
-              className="block mx-auto h-6 w-auto"
-              style={{ maxHeight: "40px", objectFit: "contain" }}
+              className="block mx-auto h-14 w-auto max-w-[220px]"
+              style={{ maxHeight: "56px", objectFit: "contain" }}
             />
           </div>
           <div className="w-12"></div>
@@ -113,7 +113,7 @@ export default function SettingsSidebar() {
                   <img
                     src={logo}
                     alt="Logo"
-                    className="rounded w-full max-h-[56px]"
+                    className="rounded w-full max-h-[76px]"
                     style={{ objectFit: "contain" }}
                   />
                 </div>
@@ -173,12 +173,12 @@ export default function SettingsSidebar() {
           <img
             src={logo}
             alt="Atlas"
-            className="max-h-[64px] w-auto max-w-full object-contain"
+            className="max-h-[84px] w-auto max-w-full object-contain"
           />
         </Link>
         <div
           ref={sidebarRef}
-          className="relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none p-[10px] h-[calc(100%-98px)]"
+          className="relative m-[16px] rounded-[16px] bg-zinc-925 light:bg-slate-200 border-[2px] border-theme-sidebar-border light:border-none p-[10px] h-[calc(100%-118px)]"
           style={{ width: `calc(${settingsSidebarWidth}px - 32px)` }}
         >
           <div className="w-full h-full flex flex-col overflow-x-hidden items-between min-w-0">

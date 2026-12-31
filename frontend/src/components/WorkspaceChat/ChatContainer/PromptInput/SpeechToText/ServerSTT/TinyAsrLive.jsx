@@ -96,6 +96,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
   const [processing, setProcessing] = useState(false);
   const [stream, setStream] = useState(null);
   const [audioLevel, setAudioLevel] = useState(0);
+  const [ttsSpeaking, setTtsSpeaking] = useState(false);
   const [handsFree, setHandsFree] = useState(sharedHandsFree);
   const sessionRef = useRef(null);
   const handsFreeRef = useRef(sharedHandsFree);
@@ -111,6 +112,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     session.mediaStream?.getTracks().forEach((track) => track.stop());
     setStream(null);
     setAudioLevel(0);
+    setTtsSpeaking(false);
   }, []);
 
   const stopListening = useCallback(() => {
@@ -150,6 +152,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     onSpeech: onSpeechDetected,
     silenceMs: SILENCE_INTERVAL,
     speechThreshold: handsFree ? 0.018 : 0.008,
+    paused: ttsSpeaking,
     onLevel: setAudioLevel,
   });
 
@@ -190,6 +193,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
       };
       sessionRef.current = session;
       setStream(mediaStream);
+      setTtsSpeaking(duringTts);
       setListening(true);
       setProcessing(false);
       sendCommand({ writeMode: "speech-start" });
@@ -325,6 +329,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
   useEffect(() => {
     const onTtsStarted = () => {
+      setTtsSpeaking(true);
       if (sessionRef.current) {
         sessionRef.current.ttsSpeaking = true;
         sessionRef.current.ttsStarted = true;
@@ -333,6 +338,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
       }
     };
     const onTtsEnded = () => {
+      setTtsSpeaking(false);
       if (sessionRef.current) {
         sessionRef.current.ttsSpeaking = false;
         sessionRef.current.ttsStarted = false;
@@ -351,18 +357,25 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
           if (button) {
             const alreadyPlaying = button.dataset.ttsLoading === "true" || button.dataset.ttsSpeaking === "true";
             if (!autoPlayEnabled && !alreadyPlaying) button.click();
-            if (autoPlayEnabled && !alreadyPlaying && sessionRef.current)
+            if (autoPlayEnabled && !alreadyPlaying && sessionRef.current) {
               sessionRef.current.ttsSpeaking = false;
+              setTtsSpeaking(false);
+            }
             setTimeout(() => {
               const session = sessionRef.current;
               const activeButton = document.querySelector('[data-auto-play-chat-id="' + chatId + '"]');
-              if (session && session.ttsSpeaking && !session.ttsStarted && activeButton?.dataset.ttsLoading !== "true" && activeButton?.dataset.ttsSpeaking !== "true")
+              if (session && session.ttsSpeaking && !session.ttsStarted && activeButton?.dataset.ttsLoading !== "true" && activeButton?.dataset.ttsSpeaking !== "true") {
                 session.ttsSpeaking = false;
+                setTtsSpeaking(false);
+              }
             }, 10000);
             return;
           }
           if (++attempts < 6) setTimeout(playResponse, 350);
-          else if (sessionRef.current) sessionRef.current.ttsSpeaking = false;
+          else if (sessionRef.current) {
+            sessionRef.current.ttsSpeaking = false;
+            setTtsSpeaking(false);
+          }
         };
         setTimeout(playResponse, autoPlayEnabled ? 900 : 1100);
       });
