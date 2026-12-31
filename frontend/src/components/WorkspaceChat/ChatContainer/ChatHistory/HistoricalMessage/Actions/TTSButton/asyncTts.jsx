@@ -4,122 +4,277 @@ import Workspace from "@/models/workspace";
 import showToast from "@/utils/toast";
 import { useTranslation } from "react-i18next";
 import playPcmStream from "./pcmStream";
+import messageToSpeech from "@/utils/chat/messageToSpeech";
 
-export default function AsyncTTSMessage({ slug, chatId }) {
+let browserFallbackWarningShown = false;
+
+function briefSpokenText(message = "") {
+  const plainText = messageToSpeech(message);
+  if (!plainText) return "";
+  const sentences = plainText.match(/[^.!?؟。]+[.!?؟。]?/g) || [plainText];
+  let result = "";
+  for (const rawSentence of sentences) {
+    const sentence = rawSentence.trim();
+    if (!sentence) continue;
+    const candidate = result ? result + " " + sentence : sentence;
+    if (candidate.length <= 360) result = candidate;
+    else if (!result) {
+      const part = sentence.slice(0, 360);
+      const lastSpace = part.lastIndexOf(" ");
+      result = part.slice(0, lastSpace > 180 ? lastSpace : 360).replace(/[,:;\\-–—]+$/, "") + "…";
+    }
+    break;
+  }
+  return result || plainText.slice(0, 360);
+}
+
+export default function AsyncTTSMessage({ slug, chatId, message }) {
   const playerRef = useRef(null);
   const streamRef = useRef(null);
+  const fallbackUtteranceRef = useRef(null);
   const [speaking, setSpeaking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [audioSrc, setAudioSrc] = useState(null);
-  const [autoPlay, setAutoPlay] = useState(true);
+  const [audioSrcBrief, setAudioSrcBrief] = useState(null);
+  const [autoPlay, setAutoPlay] = useState(false);
   const { t } = useTranslation();
 
   function emitTtsEvent(name, extra = {}) {
     window.dispatchEvent(new CustomEvent(name, { detail: { chatId, ...extra } }));
   }
 
-  function stopStream(notify = true) {
-    if (!streamRef.current) return;
-    streamRef.current.controller.abort();
-    streamRef.current.context.close();
-    streamRef.current = null;
+  function stopBrowserSpeech(notify = true) {
+    const utterance = fallbackUtteranceRef.current;
+    fallbackUtteranceRef.current = null;
+    if (utterance && window.speechSynthesis?.speaking)
+      window.speechSynthesis.cancel();
     setSpeaking(false);
     setLoading(false);
     if (notify) emitTtsEvent("atlas:tts-ended", { interrupted: true });
   }
 
-  function speakMessage() {
+  function stopStream(notify = true) {
+    const session = streamRef.current;
+    if (!session) return;
+    streamRef.current = null;
+    session.controller.abort();
+    if (session.ownsContext && session.context?.state !== "closed")
+      session.context.close().catch(() => {});
+    setSpeaking(false);
+    setLoading(false);
+    if (notify) emitTtsEvent("atlas:tts-ended", { interrupted: true });
+  }
+
+  function startBrowserFallback(brief, reason = null) {
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      setLoading(false);
+      setSpeaking(false);
+      emitTtsEvent("atlas:tts-ended", { fallbackUnavailable: true });
+      showToast(
+        reason || "No text-to-speech engine is available. Configure Gemini TTS in Settings → Audio.",
+        "error",
+        { clear: true }
+      );
+      return;
+    }
+
+    const spokenText = brief ? briefSpokenText(message) : messageToSpeech(message);
+    if (!spokenText) {
+      setLoading(false);
+      emitTtsEvent("atlas:tts-ended");
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(spokenText);
+    utterance.lang = navigator.language || "en";
+    utterance.rate = 1;
+    fallbackUtteranceRef.current = utterance;
+    utterance.onstart = () => {
+      if (fallbackUtteranceRef.current !== utterance) return;
+      setLoading(false);
+      setSpeaking(true);
+      emitTtsEvent("atlas:tts-started", { browserFallback: true });
+      if (!browserFallbackWarningShown) {
+        browserFallbackWarningShown = true;
+        showToast(
+          "Gemini TTS is not configured or unavailable. Atlas is using your browser's voice until Gemini TTS is configured.",
+          "info",
+          { clear: true }
+        );
+      }
+    };
+    const finish = (error = null) => {
+      if (fallbackUtteranceRef.current !== utterance) return;
+      fallbackUtteranceRef.current = null;
+      setLoading(false);
+      setSpeaking(false);
+      emitTtsEvent("atlas:tts-ended", { browserFallback: true });
+      if (error && error.error !== "canceled" && error.error !== "interrupted")
+        console.warn("Browser TTS playback failed:", error.error);
+    };
+    utterance.onend = () => finish();
+    utterance.onerror = (event) => finish(event);
+    window.speechSynthesis.speak(utterance);
+  }
+
+  async function speakMessage({ brief = false } = {}) {
     if (speaking || loading) {
       stopStream();
-      playerRef?.current?.pause();
-      return;
-    }
-    if (audioSrc) {
-      playerRef.current.play().catch((error) => showToast(error.message, "error", { clear: true }));
+      stopBrowserSpeech();
+      playerRef.current?.pause();
       return;
     }
 
-    // Made inside the click so the browser lets it play audio later on.
+    if (audioSrc && audioSrcBrief === brief && playerRef.current) {
+      playerRef.current.play().catch((error) => {
+        showToast(error.message, "error", { clear: true });
+      });
+      return;
+    }
+
+    if (streamRef.current) return;
+    if (audioSrc) {
+      URL.revokeObjectURL(audioSrc);
+      setAudioSrc(null);
+      setAudioSrcBrief(null);
+    }
+
     const session = {
       controller: new AbortController(),
-      context: new AudioContext(),
+      context: null,
+      ownsContext: false,
     };
     streamRef.current = session;
-    session.context.resume().catch(() => {});
     setLoading(true);
-    Workspace.ttsMessage(slug, chatId, session.controller.signal)
-      .then(async (audio) => {
-        if (streamRef.current !== session) return;
-        if (!audio)
-          throw new Error("Failed to load or play TTS message response.");
-        if (audio.url) {
-          stopStream(false);
-          setAudioSrc(audio.url);
-          return;
-        }
 
-        setAutoPlay(false);
-        const wav = await playPcmStream({
-          context: session.context,
-          stream: audio.stream,
-          sampleRate: audio.sampleRate,
-          signal: session.controller.signal,
-          onStart: () => {
-            setLoading(false);
-            setSpeaking(true);
-            emitTtsEvent("atlas:tts-started");
-          },
-        });
-        if (streamRef.current !== session) return;
-        stopStream();
-        setAudioSrc(URL.createObjectURL(wav));
-      })
-      .catch((e) => {
-        if (streamRef.current !== session) return;
-        stopStream();
-        showToast(e.message, "error", { clear: true });
+    try {
+      const audio = await Workspace.ttsMessage(
+        slug,
+        chatId,
+        session.controller.signal,
+        { brief }
+      );
+      if (streamRef.current !== session) return;
+
+      if (!audio) {
+        streamRef.current = null;
+        startBrowserFallback(brief);
+        return;
+      }
+
+      if (audio.url) {
+        streamRef.current = null;
+        setAudioSrc(audio.url);
+        setAudioSrcBrief(brief);
+        setAutoPlay(true);
+        setLoading(false);
+        return;
+      }
+
+      // Reuse the microphone's already-activated AudioContext during hands-free
+      // sessions. This avoids browser autoplay restrictions on each reply.
+      const sharedContext = window.__atlasAudioContext;
+      const context =
+        sharedContext && sharedContext.state !== "closed"
+          ? sharedContext
+          : new AudioContext();
+      session.context = context;
+      session.ownsContext = context !== sharedContext;
+      await context.resume();
+      setAutoPlay(false);
+
+      const wav = await playPcmStream({
+        context,
+        stream: audio.stream,
+        sampleRate: audio.sampleRate,
+        signal: session.controller.signal,
+        onStart: () => {
+          setLoading(false);
+          setSpeaking(true);
+          emitTtsEvent("atlas:tts-started");
+        },
       });
+      if (streamRef.current !== session) return;
+
+      streamRef.current = null;
+      if (session.ownsContext && context.state !== "closed")
+        await context.close().catch(() => {});
+      setSpeaking(false);
+      setLoading(false);
+      emitTtsEvent("atlas:tts-ended");
+      const url = URL.createObjectURL(wav);
+      setAudioSrc(url);
+      setAudioSrcBrief(brief);
+    } catch (error) {
+      if (streamRef.current !== session) return;
+      streamRef.current = null;
+      if (session.ownsContext && session.context?.state !== "closed")
+        session.context.close().catch(() => {});
+      if (error?.name === "AbortError") return;
+      console.warn("Atlas server TTS failed; switching to browser speech:", error);
+      startBrowserFallback(brief);
+    }
   }
 
   useEffect(() => {
-    function setupPlayer() {
-      if (!playerRef?.current) return;
-      playerRef.current.addEventListener("play", () => {
+    const player = playerRef.current;
+    if (player) {
+      const onPlay = () => {
         setSpeaking(true);
         emitTtsEvent("atlas:tts-started");
-      });
-
-      playerRef.current.addEventListener("ended", () => {
+      };
+      const onEnded = () => {
         setSpeaking(false);
         emitTtsEvent("atlas:tts-ended");
-      });
-
-      playerRef.current.addEventListener("pause", () => {
-        playerRef.current.currentTime = 0;
+      };
+      const onPause = () => {
+        if (player.ended) return;
         setSpeaking(false);
-        emitTtsEvent("atlas:tts-ended");
-      });
+        emitTtsEvent("atlas:tts-ended", { interrupted: true });
+      };
+      player.addEventListener("play", onPlay);
+      player.addEventListener("ended", onEnded);
+      player.addEventListener("pause", onPause);
+
+      const interrupt = () => {
+        stopStream();
+        stopBrowserSpeech();
+        if (!player.paused) {
+          player.pause();
+          player.currentTime = 0;
+        }
+      };
+      const playChat = (event) => {
+        if (String(event?.detail?.chatId) !== String(chatId)) return;
+        speakMessage({ brief: Boolean(event?.detail?.brief) });
+      };
+      window.addEventListener("atlas:tts-interrupt", interrupt);
+      window.addEventListener("atlas:tts-play-chat", playChat);
+      return () => {
+        player.removeEventListener("play", onPlay);
+        player.removeEventListener("ended", onEnded);
+        player.removeEventListener("pause", onPause);
+        window.removeEventListener("atlas:tts-interrupt", interrupt);
+        window.removeEventListener("atlas:tts-play-chat", playChat);
+        stopStream(false);
+        stopBrowserSpeech(false);
+        if (audioSrc) URL.revokeObjectURL(audioSrc);
+      };
     }
-    setupPlayer();
-    const interrupt = () => {
-      stopStream();
-      if (playerRef.current && !playerRef.current.paused) {
-        playerRef.current.pause();
-        playerRef.current.currentTime = 0;
-      }
-    };
-    window.addEventListener("atlas:tts-interrupt", interrupt);
     return () => {
-      window.removeEventListener("atlas:tts-interrupt", interrupt);
       stopStream(false);
+      stopBrowserSpeech(false);
+      if (audioSrc) URL.revokeObjectURL(audioSrc);
     };
-  }, []);
+  }, [chatId, audioSrc, message]);
 
   if (!chatId) return null;
   return (
     <div className="mt-3 relative">
       <button
-        onClick={speakMessage}
+        type="button"
+        onClick={() => speakMessage()}
         data-auto-play-chat-id={chatId}
         data-tts-loading={loading ? "true" : "false"}
         data-tts-speaking={speaking ? "true" : "false"}
@@ -134,14 +289,10 @@ export default function AsyncTTSMessage({ slug, chatId }) {
       >
         {speaking ? (
           <PauseCircle size={18} className="mb-1" />
+        ) : loading ? (
+          <CircleNotch size={18} className="mb-1 animate-spin" />
         ) : (
-          <>
-            {loading ? (
-              <CircleNotch size={18} className="mb-1 animate-spin" />
-            ) : (
-              <SpeakerHigh size={18} className="mb-1" />
-            )}
-          </>
+          <SpeakerHigh size={18} className="mb-1" />
         )}
         <audio
           ref={playerRef}
