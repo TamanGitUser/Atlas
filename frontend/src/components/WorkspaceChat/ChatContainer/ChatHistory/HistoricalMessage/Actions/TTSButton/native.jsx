@@ -22,6 +22,7 @@ export default function NativeTTSMessage({ chatId, message }) {
   const [loading, setLoading] = useState(false);
   const [supported, setSupported] = useState(false);
   const utteranceRef = useRef(null);
+  const speakMessageRef = useRef(null);
 
   function emitTtsEvent(name, extra = {}) {
     window.dispatchEvent(new CustomEvent(name, { detail: { chatId, ...extra } }));
@@ -74,11 +75,13 @@ export default function NativeTTSMessage({ chatId, message }) {
     window.speechSynthesis.speak(utterance);
   }
 
+  speakMessageRef.current = speakMessage;
+
   useEffect(() => {
     setSupported("speechSynthesis" in window);
     const playChat = (event) => {
       if (String(event?.detail?.chatId) === String(chatId))
-        speakMessage({ brief: Boolean(event?.detail?.brief) });
+        speakMessageRef.current?.({ brief: Boolean(event?.detail?.brief) });
     };
     const interrupt = () => stopSpeech();
     window.addEventListener("atlas:tts-play-chat", playChat);
@@ -86,8 +89,9 @@ export default function NativeTTSMessage({ chatId, message }) {
     return () => {
       window.removeEventListener("atlas:tts-play-chat", playChat);
       window.removeEventListener("atlas:tts-interrupt", interrupt);
+      const utterance = utteranceRef.current;
       utteranceRef.current = null;
-      window.speechSynthesis?.cancel();
+      if (utterance) window.speechSynthesis?.cancel();
     };
   }, [chatId, message]);
 
