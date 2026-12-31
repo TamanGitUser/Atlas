@@ -1,6 +1,6 @@
 use std::{env, fs, io::{self, Read, Write}, process};
 
-use tinyasr::{lid, Models, Transcription, Word};
+use tinyasr::{lid, Models, Transcription};
 
 fn fail(message: impl AsRef<str>) -> ! {
     eprintln!("{}", message.as_ref());
@@ -61,6 +61,17 @@ fn json_escape(value: &str) -> String {
     out
 }
 
+
+fn emit_transcript(committed: &str, partial: &str, final_event: bool) {
+    let mut text = committed.to_string();
+    text.push_str(partial);
+    println!(
+        "{{\"type\":\"transcript\",\"text\":\"{}\",\"final\":{}}}",
+        json_escape(text.trim()),
+        final_event
+    );
+    let _ = io::stdout().flush();
+}
 
 fn bytes_to_samples(bytes: &[u8]) -> Vec<f32> {
     bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect()
