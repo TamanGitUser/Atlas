@@ -35,11 +35,11 @@ const PROVIDERS = [
       "Run a local whisper.cpp executable with an existing model file on the Atlas host.",
   },
   {
-    name: "TinyASR (Local, Kurdish)",
+    name: "TinyASR (Local)",
     value: "tinyasr",
     logo: AtlasLogo,
     options: (_settings, markChanged) => <TinyAsrOptions onChange={markChanged} />,
-    description: "Offline Kurdish Sorani and Kurmanji speech recognition, with Persian and other language packs.",
+    description: "Offline speech recognition with automatic detection across all downloaded TinyASR language packs.",
   },
   {
     name: "OpenAI",
