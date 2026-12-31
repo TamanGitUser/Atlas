@@ -185,11 +185,11 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
     let mediaStream = null;
     try {
-      let context = sharedAudioContext;
+      let context = sharedAudioContext || window.__atlasAudioContext;
       if (!context || context.state === "closed") {
         context = new AudioContext();
-        sharedAudioContext = context;
       }
+      sharedAudioContext = context;
       await context.resume();
       // Reuse the user-activated microphone context for streamed TTS playback.
       window.__atlasAudioContext = context;
@@ -429,6 +429,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
   useEffect(() => () => {
     handsFreeRef.current = false;
+    sharedHandsFree = false;
     window.__atlasHandsFreeVoiceActive = false;
     const session = sessionRef.current;
     if (session) {
