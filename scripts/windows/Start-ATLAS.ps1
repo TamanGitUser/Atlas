@@ -46,7 +46,7 @@ if (-not (Test-Path $ServerEnv)) {
   $envText = Set-EnvLine $envText "JWT_SECRET" (New-RandomSecret 48)
   $envText = Set-EnvLine $envText "SIG_KEY" (New-RandomSecret 48)
   $envText = Set-EnvLine $envText "SIG_SALT" (New-RandomSecret 48)
-  [System.IO.File]::WriteAllText($ServerEnv, $envText, (New-Object System.Text.UTF8Encoding($false)))
+  [System.IO.File]::WriteAllText($ServerEnv, $envText, [System.Text.UTF8Encoding]::new($false))
   Write-Host "Created a fresh, private ATLAS configuration." -ForegroundColor Green
 }
 if (-not (Test-Path $CollectorEnv) -and (Test-Path $CollectorEnvExample)) {
