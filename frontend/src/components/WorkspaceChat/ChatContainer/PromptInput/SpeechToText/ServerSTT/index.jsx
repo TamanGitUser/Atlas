@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Headphones } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
 import Appearance from "@/models/appearance";
+import { getHandsFreeTtsReadoutMode } from "@/utils/chat/handsFreeTtsReadout";
 import System from "@/models/system";
 import showToast from "@/utils/toast";
 import prepareSpeechAudioContext from "@/utils/prepareSpeechAudioContext";
@@ -196,7 +197,7 @@ function BatchServerSTT({ sendCommand }) {
           if (!alreadyPlaying) {
             window.dispatchEvent(
               new CustomEvent("atlas:tts-play-chat", {
-                detail: { chatId, brief: true },
+                detail: { chatId, readoutMode: getHandsFreeTtsReadoutMode() },
               })
             );
           }
