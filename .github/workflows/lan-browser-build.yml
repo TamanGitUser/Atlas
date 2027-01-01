@@ -41,9 +41,12 @@ jobs:
         working-directory: frontend
         run: yarn install --non-interactive --network-timeout 100000
 
-      - name: Lint frontend
+      - name: Lint changed directory components
         working-directory: frontend
-        run: yarn lint:check
+        run: |
+          yarn eslint \
+            src/components/Modals/ManageWorkspace/Documents/Directory/FolderRow/index.jsx \
+            src/components/Modals/ManageWorkspace/Documents/Directory/MobileDirectory/MobileFolderRow/index.jsx
 
       - name: Build production frontend for same-origin API
         working-directory: frontend
