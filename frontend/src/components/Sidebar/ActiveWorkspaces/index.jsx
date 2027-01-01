@@ -105,7 +105,7 @@ export default function ActiveWorkspaces() {
           <div
             role="list"
             aria-label="Workspaces"
-            className="flex flex-col gap-y-2"
+            className="flex w-full min-w-0 flex-col gap-y-2"
             ref={provided.innerRef}
             {...provided.droppableProps}
           >
@@ -122,12 +122,12 @@ export default function ActiveWorkspaces() {
                     <div
                       ref={provided.innerRef}
                       {...provided.draggableProps}
-                      className={`flex flex-col w-full group ${
+                      className={`flex w-full min-w-0 flex-col group ${
                         snapshot.isDragging ? "opacity-50" : ""
                       }`}
                       role="listitem"
                     >
-                      <div className="flex gap-x-2 items-center justify-between">
+                      <div className="flex w-full min-w-0 gap-x-2 items-center justify-between">
                         <Link
                           to={paths.workspace.chat(workspace.slug)}
                           aria-current={isActive ? "page" : ""}
