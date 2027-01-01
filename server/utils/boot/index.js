@@ -7,6 +7,7 @@ const eagerLoadContextWindows = require("./eagerLoadContextWindows");
 const markOnboarded = require("./markOnboarded");
 const migrateWebBrowsingToDefault = require("./migrateWebBrowsingToDefault");
 const { PushNotifications } = require("../PushNotifications");
+const os = require("os");
 const { TelegramBotService } = require("../telegramBot");
 
 // Testing SSL? You can make a self signed certificate and point the ENVs to that location
@@ -18,6 +19,40 @@ const { TelegramBotService } = require("../telegramBot");
 // Update .env keys with the correct values and boot. These are temporary and not real SSL certs - only use for local.
 // Test with https://localhost:3001/api/ping
 // build and copy frontend to server/public with correct API_BASE and start server in prod model and all should be ok
+
+/**
+ * Return the network interface used by the primary server.
+ * Keep the default loopback-only so LAN access is an explicit opt-in.
+ */
+function getServerHost() {
+  return process.env.SERVER_HOST?.trim() || "127.0.0.1";
+}
+
+/**
+ * Print usable local URLs when the server is intentionally exposed to the LAN.
+ */
+function logServerAddresses(protocol, host, port) {
+  console.log(
+    `Primary server in ${protocol.toUpperCase()} mode listening on ${host}:${port}`
+  );
+
+  if (host !== "0.0.0.0" && host !== "::") return;
+
+  const addresses = Object.values(os.networkInterfaces())
+    .flat()
+    .filter(
+      (details) =>
+        details &&
+        (details.family === "IPv4" || details.family === 4) &&
+        !details.internal
+    )
+    .map((details) => details.address);
+
+  [...new Set(addresses)].forEach((address) => {
+    console.log(`LAN access: ${protocol}://${address}:${port}`);
+  });
+}
+
 function bootSSL(app, port = 3001) {
   try {
     console.log(
@@ -30,8 +65,9 @@ function bootSSL(app, port = 3001) {
     const credentials = { key: privateKey, cert: certificate };
     const server = https.createServer(credentials, app);
 
+    const host = getServerHost();
     server
-      .listen(port, async () => {
+      .listen(port, host, async () => {
         await migrateWebBrowsingToDefault(); // must run before markOnboarded() so a fresh instance is not mistaken for an existing one.
         await markOnboarded();
         await setupTelemetry();
@@ -41,7 +77,7 @@ function bootSSL(app, port = 3001) {
         await eagerLoadContextWindows();
         await PushNotifications.setupPushNotificationService();
         await TelegramBotService.bootIfActive();
-        console.log(`Primary server in HTTPS mode listening on port ${port}`);
+        logServerAddresses("https", host, port);
       })
       .on("error", catchSigTerms);
 
@@ -64,8 +100,9 @@ function bootSSL(app, port = 3001) {
 function bootHTTP(app, port = 3001) {
   if (!app) throw new Error('No "app" defined - crashing!');
 
+  const host = getServerHost();
   app
-    .listen(port, async () => {
+    .listen(port, host, async () => {
       await migrateWebBrowsingToDefault(); // must run before markOnboarded() so a fresh instance is not mistaken for an existing one.
       await markOnboarded();
       await setupTelemetry();
@@ -75,7 +112,7 @@ function bootHTTP(app, port = 3001) {
       await eagerLoadContextWindows();
       await PushNotifications.setupPushNotificationService();
       await TelegramBotService.bootIfActive();
-      console.log(`Primary server in HTTP mode listening on port ${port}`);
+      logServerAddresses("http", host, port);
     })
     .on("error", catchSigTerms);
 
