@@ -128,7 +128,7 @@ export default function ThreadContainer({
 
   if (loading) {
     return (
-      <div className="flex flex-col bg-pulse w-full h-10 items-center justify-center">
+      <div className="flex w-full min-w-0 flex-col bg-pulse h-10 items-center justify-center">
         <p className="text-xs text-white animate-pulse">loading threads....</p>
       </div>
     );
@@ -144,7 +144,7 @@ export default function ThreadContainer({
   return (
     <div
       ref={containerRef}
-      className="flex flex-col"
+      className="flex w-full min-w-0 flex-col"
       role="list"
       aria-label="Threads"
     >
