@@ -1,22 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SpeakerHigh, PauseCircle, CircleNotch } from "@phosphor-icons/react";
 import PiperTTSClient from "@/utils/piperTTS";
-import messageToSpeech from "@/utils/chat/messageToSpeech";
-
-function briefSpokenText(message = "") {
-  const text = messageToSpeech(message);
-  const sentences = text.match(/[^.!?؟。]+[.!?؟。]?/g) || [text];
-  let result = "";
-  for (const raw of sentences) {
-    const sentence = raw.trim();
-    if (!sentence) continue;
-    const next = result ? result + " " + sentence : sentence;
-    if (next.length <= 360) result = next;
-    else if (!result) result = sentence.slice(0, 340).trimEnd() + "…";
-    break;
-  }
-  return result || text.slice(0, 360);
-}
+import { getHandsFreeSpokenText } from "@/utils/chat/handsFreeTtsReadout";
 
 export default function PiperTTS({ chatId, voiceId = null, message }) {
   const playerRef = useRef(null);
@@ -25,7 +10,7 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
   const streamDoneRef = useRef(false);
   const waitingRef = useRef(false);
   const startedRef = useRef(false);
-  const startedBriefRef = useRef(false);
+  const startedReadoutModeRef = useRef(false);
   const abortStreamRef = useRef(null);
   const currentMessageRef = useRef(message);
   const currentVoiceRef = useRef(voiceId);
@@ -91,7 +76,7 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
       emitTtsEvent("atlas:tts-ended", { interrupted: true });
   }
 
-  async function speakMessage({ brief = false } = {}) {
+  async function speakMessage({ readoutMode = "full" } = {}) {
     if (speaking) {
       playerRef.current?.pause();
       announcedRef.current = false;
@@ -99,16 +84,14 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
     }
 
     // Reuse the streamed audio when the requested speech mode matches.
-    if (startedRef.current && startedBriefRef.current === brief) {
+    if (startedRef.current && startedReadoutModeRef.current === readoutMode) {
       nextIdxRef.current = 0;
       playNext();
       return;
     }
     if (startedRef.current) stopAndReset(false);
 
-    const text = brief
-      ? briefSpokenText(currentMessageRef.current)
-      : messageToSpeech(currentMessageRef.current);
+    const text = getHandsFreeSpokenText(currentMessageRef.current, readoutMode);
     if (!text) {
       emitTtsEvent("atlas:tts-ended");
       return;
@@ -116,7 +99,7 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
 
     try {
       startedRef.current = true;
-      startedBriefRef.current = brief;
+      startedReadoutModeRef.current = readoutMode;
       setLoading(true);
       const client = new PiperTTSClient({ voiceId: currentVoiceRef.current });
       abortStreamRef.current = client.streamAudioForText(
@@ -188,7 +171,12 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
 
       const playChat = (event) => {
         if (String(event?.detail?.chatId) === String(chatId))
-          currentSpeakRef.current?.({ brief: Boolean(event?.detail?.brief) });
+          const readoutMode = ["brief", "first_sentence", "full"].includes(event?.detail?.readoutMode)
+            ? event.detail.readoutMode
+            : event?.detail?.brief
+              ? "brief"
+              : "full";
+          currentSpeakRef.current?.({ readoutMode });
       };
       const interrupt = () => stopAndReset(true);
       window.addEventListener("atlas:tts-play-chat", playChat);
