@@ -375,6 +375,7 @@ function OptionsMenu({
       {renaming &&
         createPortal(
           <div
+            ref={renameDialogRef}
             className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/65 p-4"
             onPointerDown={(event) => {
               if (event.target === event.currentTarget && !saving)
@@ -382,7 +383,6 @@ function OptionsMenu({
             }}
           >
             <form
-              ref={renameDialogRef}
               role="dialog"
               aria-modal="true"
               aria-labelledby="atlas-rename-conversation-title"
