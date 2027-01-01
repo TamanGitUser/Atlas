@@ -2,13 +2,6 @@ import { useState } from "react";
 import System from "@/models/system";
 import showToast from "@/utils/toast";
 
-const VOICE_PRESETS = [
-  { id: "ganji_adabi", label: "Genji Adabi — Persian poetry", speed: 1.0 },
-  { id: "ganji", label: "Genji — regular Persian", speed: 1.05 },
-  { id: "oe_australian", label: "OE Australian", speed: 1.6 },
-  { id: "ryan", label: "Ryan — US English", speed: 1.0 },
-];
-
 function SpeedControl({ name, label, defaultValue }) {
   const [value, setValue] = useState(String(defaultValue));
   return (
