@@ -46,7 +46,8 @@ jobs:
         run: |
           yarn eslint \
             src/components/Modals/ManageWorkspace/Documents/Directory/FolderRow/index.jsx \
-            src/components/Modals/ManageWorkspace/Documents/Directory/MobileDirectory/MobileFolderRow/index.jsx
+            src/components/Modals/ManageWorkspace/Documents/Directory/MobileDirectory/MobileFolderRow/index.jsx \
+            src/components/Modals/ManageWorkspace/Documents/Directory/MobileDirectory/index.jsx
 
       - name: Build production frontend for same-origin API
         working-directory: frontend
