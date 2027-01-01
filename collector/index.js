@@ -222,10 +222,15 @@ app.all("*", function (_, response) {
   response.sendStatus(200);
 });
 
+// The collector is an internal service called by the ATLAS server.
+const COLLECTOR_HOST = process.env.COLLECTOR_HOST?.trim() || "127.0.0.1";
+
 app
-  .listen(COLLECTOR_PORT, async () => {
+  .listen(COLLECTOR_PORT, COLLECTOR_HOST, async () => {
     await wipeCollectorStorage();
-    console.log(`Document processor app listening on port ${COLLECTOR_PORT}`);
+    console.log(
+      `Document processor app listening on ${COLLECTOR_HOST}:${COLLECTOR_PORT}`
+    );
   })
   .on("error", function (_) {
     process.once("SIGUSR2", function () {
