@@ -1,9 +1,10 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, clipboard, dialog, ipcMain, shell } = require("electron");
 const { spawn, spawnSync } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
 const fsp = require("fs/promises");
 const net = require("net");
+const os = require("os");
 const path = require("path");
 const dotenv = require("dotenv");
 
@@ -12,6 +13,7 @@ const COLLECTOR_PORT = 8888;
 const KOKORO_PORT = 8880;
 const APP_URL = `http://127.0.0.1:${APP_PORT}`;
 const APP_NAME = "Atlas";
+const LAN_FIREWALL_RULE = "ATLAS-LAN-TCP-3001";
 
 let mainWindow = null;
 let serverProcess = null;
@@ -20,6 +22,7 @@ let ollamaProcess = null;
 let kokoroProcess = null;
 let kokoroInstallProcess = null;
 let logStream = null;
+let lanAccessInfo = null;
 let shuttingDown = false;
 
 app.setName(APP_NAME);
@@ -38,6 +41,91 @@ function serviceDirectories() {
       ? resourcePath("runtime", "node.exe")
       : process.env.ATLAS_NODE_BINARY || "node",
   };
+}
+
+function getLanIpv4Addresses() {
+  return [
+    ...new Set(
+      Object.values(os.networkInterfaces())
+        .flat()
+        .filter(
+          (details) =>
+            details &&
+            (details.family === "IPv4" || details.family === 4) &&
+            !details.internal &&
+            !details.address.startsWith("169.254.")
+        )
+        .map((details) => details.address)
+    ),
+  ];
+}
+
+function hasLanFirewallRule() {
+  if (process.platform !== "win32") return true;
+  const result = spawnSync(
+    "netsh.exe",
+    ["advfirewall", "firewall", "show", "rule", `name=${LAN_FIREWALL_RULE}`],
+    { encoding: "utf8", windowsHide: true, timeout: 10000 }
+  );
+  return (
+    result.status === 0 &&
+    !/No rules match/i.test(`${result.stdout || ""}\n${result.stderr || ""}`)
+  );
+}
+
+/**
+ * Opens one standard Windows elevation prompt the first time LAN access is
+ * enabled. The rule applies only to Private networks and the local subnet.
+ */
+function ensureLanFirewallRule() {
+  if (process.platform !== "win32") return true;
+  if (hasLanFirewallRule()) return true;
+
+  const script = [
+    `$args = @("advfirewall","firewall","add","rule","name=${LAN_FIREWALL_RULE}","dir=in","action=allow","protocol=TCP","localport=${APP_PORT}","profile=private","remoteip=localsubnet")`,
+    `$process = Start-Process -FilePath (Join-Path $env:SystemRoot "System32\\netsh.exe") -ArgumentList $args -Verb RunAs -Wait -PassThru`,
+    "exit $process.ExitCode",
+  ].join("; ");
+  const result = spawnSync(
+    "powershell.exe",
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+    { encoding: "utf8", windowsHide: true, timeout: 90000 }
+  );
+
+  if (result.error) log(`Could not configure Windows Firewall: ${result.error.message}`);
+  if (result.status !== 0)
+    log(`Windows Firewall setup was not completed (exit code ${result.status}).`);
+  return hasLanFirewallRule();
+}
+
+async function showLanAccessInfo(info) {
+  if (!info?.enabled) return;
+  const addresses = info.addresses || [];
+  const phoneLinks = addresses.map((address) => `http://${address}:${APP_PORT}`);
+  const detail = [
+    "On your phone, connect to the same trusted Wi-Fi and open one of these addresses in Chrome:",
+    ...(phoneLinks.length ? phoneLinks : ["No Wi-Fi/Ethernet IPv4 address was detected."]),
+    "",
+    info.firewallReady
+      ? "Windows Firewall is configured for the Private network and local subnet."
+      : "Windows Firewall permission was not granted or the rule could not be created. Phone access may be blocked.",
+    "Keep the PC and phone on the same Wi-Fi. Do not expose this port to the public internet.",
+    "Mobile browser microphone access requires HTTPS with a certificate trusted by the phone. Text chat and audio playback work over local HTTP.",
+  ].join("\\n");
+
+  const result = await dialog.showMessageBox(mainWindow, {
+    type: "info",
+    title: "ATLAS — Phone browser access",
+    message: "ATLAS is ready on this PC and can also be opened from your phone.",
+    detail,
+    buttons: phoneLinks.length ? ["Copy first phone address", "Close"] : ["Close"],
+    defaultId: phoneLinks.length ? 1 : 0,
+    cancelId: phoneLinks.length ? 1 : 0,
+    noLink: true,
+  });
+  if (phoneLinks.length && result.response === 0) {
+    clipboard.writeText(phoneLinks[0]);
+  }
 }
 
 function quoteEnv(value) {
@@ -66,11 +154,13 @@ async function ensureUserEnvironment() {
   const existing = existingText ? dotenv.parse(existingText) : {};
 
   const databaseFile = path.join(storageDir, "anythingllm.db");
+  const lanAccessEnabled = String(existing.LAN_ACCESS_ENABLED || "true").toLowerCase() !== "false";
   const config = {
     ...existing,
     SERVER_PORT: String(APP_PORT),
     COLLECTOR_PORT: String(COLLECTOR_PORT),
-    SERVER_HOST: "127.0.0.1",
+    LAN_ACCESS_ENABLED: lanAccessEnabled ? "true" : "false",
+    SERVER_HOST: lanAccessEnabled ? "0.0.0.0" : "127.0.0.1",
     COLLECTOR_HOST: "127.0.0.1",
     STORAGE_DIR: storageDir,
     DATABASE_URL: `file:${databaseFile.replace(/\\/g, "/")}`,
@@ -94,7 +184,7 @@ async function ensureUserEnvironment() {
   } else {
     // Append only newly introduced defaults instead of rewriting an existing
     // user's .env (which may contain comments or secrets with special syntax).
-    const newTtsDefaults = ["TTS_PROVIDER", "TTS_KOKORO_ENDPOINT", "TTS_KOKORO_VOICE_MODEL"]
+    const newTtsDefaults = ["LAN_ACCESS_ENABLED", "TTS_PROVIDER", "TTS_KOKORO_ENDPOINT", "TTS_KOKORO_VOICE_MODEL"]
       .filter((key) => !existing[key]);
     if (newTtsDefaults.length) {
       const additions = newTtsDefaults
@@ -110,7 +200,7 @@ async function ensureUserEnvironment() {
     ...config,
     NODE_ENV: "production",
     ATLAS_ENV_PATH: envPath,
-    SERVER_HOST: "127.0.0.1",
+    SERVER_HOST: config.SERVER_HOST,
     COLLECTOR_HOST: "127.0.0.1",
     SERVER_PORT: String(APP_PORT),
     COLLECTOR_PORT: String(COLLECTOR_PORT),
@@ -120,8 +210,8 @@ async function ensureUserEnvironment() {
     COLLECTOR_TMP_DIR: collectorTmp,
     PUPPETEER_CACHE_DIR: resourcePath("services", "collector", "puppeteer-cache"),
   };
-  // Desktop always uses a loopback-only HTTP listener and does not inherit
-  // a self-hosted HTTPS configuration from the parent shell.
+  // The main web server is LAN-reachable when enabled; the collector remains
+  // private to this computer. HTTPS overrides from the parent shell are not inherited.
   delete childEnv.ENABLE_HTTPS;
   delete childEnv.HTTPS_CERT_PATH;
   delete childEnv.HTTPS_KEY_PATH;
@@ -387,6 +477,9 @@ async function bootLocalServices() {
   const dirs = serviceDirectories();
   const { env, logsDir, userData } = await ensureUserEnvironment();
   await createLogStream(logsDir);
+  const lanEnabled = env.LAN_ACCESS_ENABLED !== "false";
+  const firewallReady = lanEnabled ? ensureLanFirewallRule() : false;
+  if (!lanEnabled) log("LAN browser access is disabled by LAN_ACCESS_ENABLED=false.");
   await startOllamaIfAvailable();
   try {
     await startKokoroIfInstalled(userData);
@@ -437,6 +530,10 @@ async function bootLocalServices() {
     "Atlas server"
   );
   await waitForHttp(APP_URL, serverProcess, "Atlas server");
+  const lanAddresses = lanEnabled ? getLanIpv4Addresses() : [];
+  for (const address of lanAddresses)
+    log(`Phone browser access: http://${address}:${APP_PORT}`);
+  lanAccessInfo = { enabled: lanEnabled, firewallReady, addresses: lanAddresses };
   log("Atlas is ready.");
 }
 
@@ -647,6 +744,7 @@ app.whenReady().then(async () => {
   try {
     await bootLocalServices();
     openBrowserWindow();
+    await showLanAccessInfo(lanAccessInfo);
   } catch (error) {
     log(`Startup failed: ${error.stack || error.message}`);
     dialog.showErrorBox("Atlas could not start", `${error.message}\n\nSee the Atlas log file in your user data folder for details.`);
