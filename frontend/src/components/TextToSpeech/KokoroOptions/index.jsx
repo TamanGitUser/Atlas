@@ -42,7 +42,7 @@ export default function KokoroTTSOptions({ settings }) {
       const saved = await System.updateSystem({
         TextToSpeechProvider: "kokoro",
         TTSKokoroEndpoint: endpoint,
-        TTSKokoroVoiceModel: settings?.TTSKokoroVoiceModel || DEFAULT_KOKORO_VOICE,
+        TTSKokoroVoiceModel: DEFAULT_KOKORO_VOICE,
       });
       if (saved?.error) throw new Error(saved.error);
 
