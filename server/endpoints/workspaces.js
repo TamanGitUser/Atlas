@@ -53,7 +53,7 @@ const {
 } = require("../utils/middleware/workspaceDeletionProtection");
 
 function firstSentenceSpokenReadout(text) {
-  const normalized = String(text || "").replace(/\\s+/g, " ").trim();
+  const normalized = String(text || "").replace(/\s+/g, " ").trim();
   if (!normalized) return "";
   const sentences = normalized.match(/[^.!?؟。]+[.!?؟。]?/g) || [];
   return sentences.find((sentence) => sentence.trim())?.trim() || normalized;
@@ -97,7 +97,7 @@ function workspaceEndpoints(app) {
             LLMSelection: process.env.LLM_PROVIDER || "openai",
             Embedder: process.env.EMBEDDING_ENGINE || "inherit",
             VectorDbSelection: process.env.VECTOR_DB || "lancedb",
-            TTSSelection: process.env.TTS_PROVIDER || "native",
+            TTSSelection: process.env.TTS_PROVIDER || "kokoro",
             LLMModel: getModelTag(),
           },
           user?.id
