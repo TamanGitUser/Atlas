@@ -558,7 +558,19 @@ const SystemSettings = {
       TTSElevenLabsVoiceModel: process.env.TTS_ELEVEN_LABS_VOICE_MODEL,
       // Piper TTS
       TTSPiperTTSVoiceModel:
-        process.env.TTS_PIPER_VOICE_MODEL ?? "en_US-lessac-high",
+        process.env.TTS_PIPER_VOICE_MODEL ?? "ganji",
+      TTSPiperPersianVoiceModel:
+        process.env.TTS_PIPER_PERSIAN_VOICE_MODEL || "ganji",
+      TTSPiperEnglishVoiceModel:
+        process.env.TTS_PIPER_ENGLISH_VOICE_MODEL || "ryan",
+      TTSPiperSpeedGanjiAdabi:
+        Number(process.env.TTS_PIPER_SPEED_GANJI_ADABI) || 1.0,
+      TTSPiperSpeedGanji:
+        Number(process.env.TTS_PIPER_SPEED_GANJI) || 1.05,
+      TTSPiperSpeedOeAustralian:
+        Number(process.env.TTS_PIPER_SPEED_OE_AUSTRALIAN) || 1.6,
+      TTSPiperSpeedRyan:
+        Number(process.env.TTS_PIPER_SPEED_RYAN) || 1.0,
       // OpenAI Generic TTS
       TTSOpenAICompatibleKey: !!process.env.TTS_OPEN_AI_COMPATIBLE_KEY,
       TTSOpenAICompatibleModel: process.env.TTS_OPEN_AI_COMPATIBLE_MODEL,
