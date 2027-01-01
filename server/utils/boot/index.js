@@ -107,18 +107,17 @@ function bootHTTP(app, port = 3001) {
 
   const host = getServerHost();
   listenOnHost(app, port, host, async () => {
-      await migrateWebBrowsingToDefault(); // must run before markOnboarded() so a fresh instance is not mistaken for an existing one.
-      await markOnboarded();
-      await setupTelemetry();
-      new CommunicationKey(true);
-      new EncryptionManager();
-      new BackgroundService().boot();
-      await eagerLoadContextWindows();
-      await PushNotifications.setupPushNotificationService();
-      await TelegramBotService.bootIfActive();
-      logServerAddresses("http", host, port);
-    })
-    .on("error", catchSigTerms);
+    await migrateWebBrowsingToDefault(); // must run before markOnboarded() so a fresh instance is not mistaken for an existing one.
+    await markOnboarded();
+    await setupTelemetry();
+    new CommunicationKey(true);
+    new EncryptionManager();
+    new BackgroundService().boot();
+    await eagerLoadContextWindows();
+    await PushNotifications.setupPushNotificationService();
+    await TelegramBotService.bootIfActive();
+    logServerAddresses("http", host, port);
+  }).on("error", catchSigTerms);
 
   return { app, server: null };
 }
