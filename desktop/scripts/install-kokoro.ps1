@@ -130,6 +130,14 @@ try {
     if (-not (Test-Path $ModelFile) -or -not (Test-Path $ModelConfig)) {
       throw "Kokoro base model files are missing after installation."
     }
+    $ExpectedModelHash = "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4"
+    $ExpectedConfigHash = "5abb01e2403b072bf03d04fde160443e209d7a0dad49a423be15196b9b43c17f"
+    $ActualModelHash = (Get-FileHash -LiteralPath $ModelFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    $ActualConfigHash = (Get-FileHash -LiteralPath $ModelConfig -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($ActualModelHash -ne $ExpectedModelHash -or $ActualConfigHash -ne $ExpectedConfigHash) {
+      throw "The local Kokoro base model or config failed its SHA-256 check. Remove the mismatched file and retry."
+    }
+    Write-Step "Verified the installed Kokoro model weights and config."
     foreach ($Voice in $VoicePacks) {
       $VoiceFile = Join-Path $VoiceDirectory ($Voice.Name + ".pt")
       if (-not (Test-Path $VoiceFile)) { throw "Required voice pack is missing: $($Voice.Name)." }
