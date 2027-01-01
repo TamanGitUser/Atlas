@@ -60,9 +60,10 @@ async function ensureUserEnvironment() {
     fsp.mkdir(logsDir, { recursive: true }),
   ]);
 
-  const existing = fs.existsSync(envPath)
-    ? dotenv.parse(await fsp.readFile(envPath, "utf8"))
-    : {};
+  const existingText = fs.existsSync(envPath)
+    ? await fsp.readFile(envPath, "utf8")
+    : "";
+  const existing = existingText ? dotenv.parse(existingText) : {};
 
   const databaseFile = path.join(storageDir, "anythingllm.db");
   const config = {
@@ -88,8 +89,21 @@ async function ensureUserEnvironment() {
   const envText = Object.entries(config)
     .map(([key, value]) => `${key}=${quoteEnv(value)}`)
     .join("\n");
-  // Preserve existing per-user settings while persisting newly introduced defaults.
-  await fsp.writeFile(envPath, `${envText}\n`, { encoding: "utf8", mode: 0o600 });
+  if (!existingText) {
+    await fsp.writeFile(envPath, `${envText}\n`, { encoding: "utf8", mode: 0o600 });
+  } else {
+    // Append only newly introduced defaults instead of rewriting an existing
+    // user's .env (which may contain comments or secrets with special syntax).
+    const newTtsDefaults = ["TTS_PROVIDER", "TTS_KOKORO_ENDPOINT", "TTS_KOKORO_VOICE_MODEL"]
+      .filter((key) => !existing[key]);
+    if (newTtsDefaults.length) {
+      const additions = newTtsDefaults
+        .map((key) => `${key}=${quoteEnv(config[key])}`)
+        .join("\n");
+      const separator = existingText.endsWith("\n") ? "" : "\n";
+      await fsp.appendFile(envPath, `${separator}${additions}\n`, { encoding: "utf8" });
+    }
+  }
 
   const childEnv = {
     ...process.env,
