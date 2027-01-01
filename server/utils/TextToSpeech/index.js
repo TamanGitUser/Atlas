@@ -16,6 +16,9 @@ function getTTSProvider() {
     case "kokoro":
       const { KokoroTTS } = require("./kokoro");
       return new KokoroTTS();
+    case "piper_local":
+      const { PiperHubTTS } = require("./piperHub");
+      return new PiperHubTTS();
     default:
       throw new Error("ENV: No TTS_PROVIDER value found in environment!");
   }
