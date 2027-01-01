@@ -1,6 +1,6 @@
 # ATLAS LAN browser access
 
-ATLAS can be opened from a phone or tablet browser on the same trusted Wi-Fi network. No Android APK is required for this first phase.
+ATLAS can be opened from a phone or tablet browser on the same trusted Wi-Fi network. No Android APK is required for this first phase. The `ATLAS LAN browser build` GitHub Actions workflow checks the changed server files, lints and builds the frontend, then publishes a downloadable browser UI bundle.
 
 ## 1. Enable LAN listening
 
