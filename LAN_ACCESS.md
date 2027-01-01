@@ -4,9 +4,7 @@ ATLAS can be opened from a phone or tablet browser on the same trusted Wi-Fi net
 
 ## 1. Enable LAN listening
 
-The server is loopback-only by default. This prevents other devices from reaching it unless LAN access is deliberately enabled.
-
-In the server environment file used by your installation, set:
+Set an explicit listener address in the server environment file used by your installation:
 
 ```dotenv
 SERVER_HOST=0.0.0.0
@@ -17,9 +15,7 @@ Use the environment file loaded by the way you launch ATLAS:
 - Production server: `server/.env`
 - Development server: `server/.env.development`
 
-Restart ATLAS after changing the setting. On startup, the server prints the LAN URLs it detects.
-
-To return to PC-only access, set `SERVER_HOST=127.0.0.1` and restart.
+Restart ATLAS after changing the setting. On startup, the server prints the LAN URLs it detects. To restrict access to the PC only, set `SERVER_HOST=127.0.0.1` and restart. Leaving `SERVER_HOST` unset preserves the previous Node default binding behavior.
 
 ## 2. Allow the port through Windows Firewall
 
@@ -56,5 +52,5 @@ Text chat and audio playback can be tested over local HTTP. Browser microphone a
 
 - Keep ATLAS authentication enabled and use a strong password.
 - Only enable LAN access on a private, trusted network.
-- The server binds to `127.0.0.1` unless `SERVER_HOST=0.0.0.0` is explicitly configured.
+- Set `SERVER_HOST=127.0.0.1` for PC-only access. The default Node listener behavior is preserved when `SERVER_HOST` is unset.
 - Do not expose the server port to the public internet.
