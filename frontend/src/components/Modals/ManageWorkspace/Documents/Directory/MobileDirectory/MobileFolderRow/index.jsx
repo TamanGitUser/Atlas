@@ -1,11 +1,6 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  CaretRight,
-  CircleNotch,
-  File,
-  Folder,
-} from "@phosphor-icons/react";
+import { CaretRight, CircleNotch, File, Folder } from "@phosphor-icons/react";
 import {
   formatDateTimeAsMoment,
   getFileExtension,
