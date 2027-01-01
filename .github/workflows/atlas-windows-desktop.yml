@@ -94,8 +94,9 @@ jobs:
           Invoke-WebRequest -Uri "https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.zip" -OutFile $sourceZip
           Copy-Item -LiteralPath $sourceZip -Destination "desktop/runtime/espeak-ng-source-1.52.0.zip" -Force
 
-          & (Join-Path $destination "espeak-ng.exe") --version
-          if ($LASTEXITCODE -ne 0) { throw "The bundled eSpeak NG executable did not start successfully." }
+          $env:ESPEAK_DATA_PATH = Join-Path $destination "espeak-ng-data"
+          & (Join-Path $destination "espeak-ng.exe") -q -v fa "سلام از اطلس"
+          if ($LASTEXITCODE -ne 0) { throw "The bundled eSpeak NG Persian phonemizer did not pass its smoke test." }
 
       - name: Install and build frontend
         working-directory: frontend
