@@ -1,6 +1,6 @@
 {
   "name": "atlas-desktop",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": true,
   "description": "Atlas local-first AI workspace for Windows",
   "main": "main.cjs",
@@ -47,6 +47,10 @@
       {
         "from": "runtime/Node-LICENSES",
         "to": "licenses/Node.js-LICENSES"
+      },
+      {
+        "from": "runtime/espeak-ng-source-1.52.0.zip",
+        "to": "licenses/espeak-ng-source-1.52.0.zip"
       },
       {
         "from": "staging/server",
