@@ -1,56 +1,30 @@
 # ATLAS LAN browser access
 
-ATLAS can be opened from a phone or tablet browser on the same trusted Wi-Fi network. No Android APK is required for this first phase. The `ATLAS LAN browser build` GitHub Actions workflow checks the changed server files, lints and builds the frontend, then publishes a downloadable browser UI bundle.
+ATLAS includes LAN browser access in its production build. The Windows portable package bundles the web server, document collector, frontend, and Node.js runtime. No Node.js installation, source compilation, or Android APK is needed.
 
-## 1. Enable LAN listening
+## Start ATLAS on Windows
 
-Set an explicit listener address in the server environment file used by your installation:
+1. Extract the complete `ATLAS-Windows-LAN-Full-Build.zip` package.
+2. Double-click `Start-ATLAS.bat`.
+3. On the first run, approve the Windows Firewall prompt. ATLAS adds an inbound TCP rule for port 3001 that applies only to the Private firewall profile and the local subnet.
+4. The launcher opens ATLAS on the PC and prints the phone-access URL(s) in its console window.
+5. Connect the phone to the same trusted Wi-Fi network and open the printed `http://<PC-IP>:3001` address in Chrome. Sign in with the same ATLAS account.
 
-```dotenv
-SERVER_HOST=0.0.0.0
-SERVER_PORT=3001
-```
+Double-click `Stop-ATLAS.bat` to stop the server and collector.
 
-Use the environment file loaded by the way you launch ATLAS:
-- Production server: `server/.env`
-- Development server: `server/.env.development`
+The launcher creates a server environment file on first run and generates unique cryptographic secrets. Existing `server/.env` configuration and `server/storage` data are not replaced when the package is extracted over an existing ATLAS folder. Database migrations are applied before the server starts.
 
-Restart ATLAS after changing the setting. On startup, the server prints the LAN URLs it detects. To restrict access to the PC only, set `SERVER_HOST=127.0.0.1` and restart. Leaving `SERVER_HOST` unset preserves the previous Node default binding behavior.
+## Built-in network behavior
 
-## 2. Allow the port through Windows Firewall
+Production ATLAS listens on all network interfaces by default and prints detected LAN addresses. To restrict the server to the PC only, set `SERVER_HOST=127.0.0.1` in `server/.env` and restart. Development mode retains its previous listener behavior.
 
-On the Windows PC, open PowerShell as Administrator and add a private-network-only rule for the default port:
+The document collector is an internal service and binds to `127.0.0.1` by default; it is not exposed to other devices on the network.
 
-```powershell
-New-NetFirewallRule -DisplayName "ATLAS LAN (TCP 3001)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 3001 -Profile Private -RemoteAddress LocalSubnet
-```
+## Requirements and limitations
 
-If ATLAS uses a different server port, replace `3001` in the command. Remove the rule when you no longer need LAN access:
-
-```powershell
-Remove-NetFirewallRule -DisplayName "ATLAS LAN (TCP 3001)"
-```
-
-Do not enable this rule for the Public firewall profile, and do not forward the port from your router to the internet.
-
-## 3. Connect from Chrome
-
-1. Connect the phone and PC to the same Wi-Fi network. Guest Wi-Fi networks or router client-isolation settings may block device-to-device traffic.
-2. On the PC, run `ipconfig` and find the active network adapter's IPv4 address.
-3. On the phone, open Chrome and visit `http://<PC-IPv4-address>:3001` (replace the placeholder with the address printed by ATLAS or shown by `ipconfig`).
-4. Sign in using your ATLAS account.
-
-This assumes a production/self-hosted build where the server serves the built frontend from `server/public`. In a separate Vite development setup, the frontend is normally on port 3000 and its `VITE_API_BASE` must point to the PC's LAN address, for example `http://<PC-IPv4-address>:3001/api`.
-
-## 4. Phone browser and voice support
-
-The UI already contains mobile-specific layouts. The viewport settings in this branch also account for modern mobile browser safe areas and the changing visible height when the browser controls or on-screen keyboard appear.
-
-Text chat and audio playback can be tested over local HTTP. Browser microphone access is different: Chrome requires a secure context for microphone APIs on a remote LAN address. Full voice input/hands-free testing therefore needs HTTPS with a certificate valid for the LAN hostname or IP address and trusted by the phone. The existing server supports HTTPS through `ENABLE_HTTPS`, `HTTPS_KEY_PATH`, and `HTTPS_CERT_PATH`; this branch makes the host binding apply to HTTPS as well.
-
-## Security notes
-
-- Keep ATLAS authentication enabled and use a strong password.
-- Only enable LAN access on a private, trusted network.
-- Set `SERVER_HOST=127.0.0.1` for PC-only access. The default Node listener behavior is preserved when `SERVER_HOST` is unset.
-- Do not expose the server port to the public internet.
+- The phone and PC must be connected to the same non-isolated Wi-Fi network.
+- Windows must classify the Wi-Fi network as **Private** for the automatic firewall rule to apply.
+- ATLAS authentication remains in place. Use the existing ATLAS password or multi-user account.
+- Do not forward port 3001 from the router or expose it to the public internet.
+- Text chat and audio playback work over local HTTP. Chrome requires a secure context for microphone access from a remote LAN IP, so mobile voice input/hands-free requires HTTPS with a certificate trusted by the phone.
+- Existing settings, models, chats, and documents remain in the existing ATLAS data folder when updating by extracting over the same installation directory. Back up that folder before replacing application files.
