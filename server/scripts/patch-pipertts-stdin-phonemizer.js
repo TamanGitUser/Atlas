@@ -114,9 +114,10 @@ function main() {
   ].join("\n");
 
   source =
-    source.replace(importPattern, 'import { spawn } from "node:child_process";').slice(0, functionStart) +
+    source.slice(0, functionStart) +
     replacement +
     source.slice(functionEnd + 3);
+  source = source.replace(importPattern, 'import { spawn } from "node:child_process";');
 
   fs.writeFileSync(phonemizerPath, source, "utf8");
   console.log("[Atlas] Patched Piper eSpeak phonemizer to pass Persian text as UTF-8 stdin.");
