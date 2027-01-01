@@ -1,22 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { SpeakerHigh, PauseCircle } from "@phosphor-icons/react";
-import messageToSpeech from "@/utils/chat/messageToSpeech";
+import { getHandsFreeSpokenText } from "@/utils/chat/handsFreeTtsReadout";
 import selectPreferredSpeechVoice from "@/utils/chat/selectPreferredSpeechVoice";
-
-function briefSpokenText(message = "") {
-  const text = messageToSpeech(message);
-  const sentences = text.match(/[^.!?؟。]+[.!?؟。]?/g) || [text];
-  let result = "";
-  for (const raw of sentences) {
-    const sentence = raw.trim();
-    if (!sentence) continue;
-    const next = result ? result + " " + sentence : sentence;
-    if (next.length <= 360) result = next;
-    else if (!result) result = sentence.slice(0, 340).trimEnd() + "…";
-    break;
-  }
-  return result || text.slice(0, 360);
-}
 
 export default function NativeTTSMessage({ chatId, message }) {
   const [speaking, setSpeaking] = useState(false);
@@ -39,12 +24,12 @@ export default function NativeTTSMessage({ chatId, message }) {
     if (notify) emitTtsEvent("atlas:tts-ended", { interrupted: true });
   }
 
-  function speakMessage({ brief = false } = {}) {
+  function speakMessage({ readoutMode = "full" } = {}) {
     if (speaking || loading) {
       stopSpeech();
       return;
     }
-    const text = brief ? briefSpokenText(message) : messageToSpeech(message);
+    const text = getHandsFreeSpokenText(message, readoutMode);
     if (!text) {
       emitTtsEvent("atlas:tts-ended");
       return;
@@ -81,8 +66,13 @@ export default function NativeTTSMessage({ chatId, message }) {
   useEffect(() => {
     setSupported("speechSynthesis" in window);
     const playChat = (event) => {
-      if (String(event?.detail?.chatId) === String(chatId))
-        speakMessageRef.current?.({ brief: Boolean(event?.detail?.brief) });
+      if (String(event?.detail?.chatId) !== String(chatId)) return;
+      const readoutMode = ["brief", "first_sentence", "full"].includes(event?.detail?.readoutMode)
+        ? event.detail.readoutMode
+        : event?.detail?.brief
+          ? "brief"
+          : "full";
+      speakMessageRef.current?.({ readoutMode });
     };
     const interrupt = () => stopSpeech();
     window.addEventListener("atlas:tts-play-chat", playChat);
