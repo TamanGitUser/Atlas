@@ -51,6 +51,20 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
   }
 
   function startBrowserFallback(readoutMode = "full", reason = null) {
+    // Do not silently fall back to browser/cloud-dependent voices. Atlas's
+    // default Kokoro engine is local-only; if it is unavailable, report that
+    // clearly rather than sending speech to an uncontrolled browser provider.
+    setLoading(false);
+    setSpeaking(false);
+    emitTtsEvent("atlas:tts-ended", { fallbackUnavailable: true });
+    showToast(
+      reason || "The selected local TTS service is unavailable. Start or repair Kokoro in Settings → Audio.",
+      "error",
+      { clear: true }
+    );
+    return;
+
+    /* Browser speech fallback intentionally disabled for local-first privacy.
     if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
       setLoading(false);
       setSpeaking(false);
@@ -107,6 +121,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
     utterance.onend = () => finish();
     utterance.onerror = (event) => finish(event);
     window.speechSynthesis.speak(utterance);
+    */
   }
 
   async function speakMessage({ readoutMode = "full" } = {}) {
@@ -246,8 +261,8 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
       if (session.ownsContext && session.context?.state !== "closed")
         await session.context.close().catch(() => {});
       if (error?.name === "AbortError") return;
-      console.warn("Atlas server TTS failed; switching to browser speech:", error);
-      startBrowserFallback(readoutMode);
+      console.error("Atlas local TTS request failed:", error);
+      startBrowserFallback(readoutMode, error?.message || "The local TTS service could not generate speech.");
     }
   }
 
