@@ -133,7 +133,7 @@ function chatEndpoints(app) {
     async (request, response) => {
       try {
         const user = await userFromSession(request, response);
-        const { message, reasoningEffort = null } = reqBody(request);
+        const { message, reasoningEffort = null, voiceMode = false } = reqBody(request);
         const attachments = allowedAttachments(
           response,
           user,
