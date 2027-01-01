@@ -50,7 +50,6 @@ export default function AsyncTTSMessage({ slug, chatId }) {
   async function speakMessage({ readoutMode = "full" } = {}) {
     if (speaking || loading) {
       stopStream();
-      stopBrowserSpeech();
       playerRef.current?.pause();
       return;
     }
@@ -185,7 +184,7 @@ export default function AsyncTTSMessage({ slug, chatId }) {
         await session.context.close().catch(() => {});
       if (error?.name === "AbortError") return;
       console.error("Atlas local TTS request failed:", error);
-      startBrowserFallback(readoutMode, error?.message || "The local TTS service could not generate speech.");
+      reportLocalTtsUnavailable(error?.message || "The local TTS service could not generate speech.");
     }
   }
 
@@ -240,9 +239,6 @@ export default function AsyncTTSMessage({ slug, chatId }) {
         activeStream?.controller.abort();
         if (activeStream?.ownsContext && activeStream.context?.state !== "closed")
           activeStream.context.close().catch(() => {});
-        const utterance = fallbackUtteranceRef.current;
-        fallbackUtteranceRef.current = null;
-        if (utterance) window.speechSynthesis?.cancel();
         if (audioSrc) URL.revokeObjectURL(audioSrc);
       };
     }
@@ -252,12 +248,9 @@ export default function AsyncTTSMessage({ slug, chatId }) {
       activeStream?.controller.abort();
       if (activeStream?.ownsContext && activeStream.context?.state !== "closed")
         activeStream.context.close().catch(() => {});
-      const utterance = fallbackUtteranceRef.current;
-      fallbackUtteranceRef.current = null;
-      if (utterance) window.speechSynthesis?.cancel();
       if (audioSrc) URL.revokeObjectURL(audioSrc);
     };
-  }, [chatId, audioSrc, message]);
+  }, [chatId, audioSrc]);
 
   if (!chatId) return null;
   return (
