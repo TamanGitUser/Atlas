@@ -21,22 +21,29 @@ const { TelegramBotService } = require("../telegramBot");
 // build and copy frontend to server/public with correct API_BASE and start server in prod model and all should be ok
 
 /**
- * Return the network interface used by the primary server.
- * Keep the default loopback-only so LAN access is an explicit opt-in.
+ * Optional listener binding. Leaving SERVER_HOST unset preserves Node's
+ * existing default behavior; set it to 0.0.0.0 for IPv4 LAN access or
+ * 127.0.0.1 to restrict the server to this PC.
  */
 function getServerHost() {
-  return process.env.SERVER_HOST?.trim() || "127.0.0.1";
+  return process.env.SERVER_HOST?.trim() || null;
+}
+
+function listenOnHost(server, port, host, onListening) {
+  return host
+    ? server.listen(port, host, onListening)
+    : server.listen(port, onListening);
 }
 
 /**
- * Print usable local URLs when the server is intentionally exposed to the LAN.
+ * Print usable local URLs when the server listens on all interfaces.
  */
 function logServerAddresses(protocol, host, port) {
   console.log(
-    `Primary server in ${protocol.toUpperCase()} mode listening on ${host}:${port}`
+    `Primary server in ${protocol.toUpperCase()} mode listening on ${host || "default interfaces"}:${port}`
   );
 
-  if (host !== "0.0.0.0" && host !== "::") return;
+  if (host && host !== "0.0.0.0" && host !== "::") return;
 
   const addresses = Object.values(os.networkInterfaces())
     .flat()
@@ -66,8 +73,7 @@ function bootSSL(app, port = 3001) {
     const server = https.createServer(credentials, app);
 
     const host = getServerHost();
-    server
-      .listen(port, host, async () => {
+    listenOnHost(server, port, host, async () => {
         await migrateWebBrowsingToDefault(); // must run before markOnboarded() so a fresh instance is not mistaken for an existing one.
         await markOnboarded();
         await setupTelemetry();
@@ -101,8 +107,7 @@ function bootHTTP(app, port = 3001) {
   if (!app) throw new Error('No "app" defined - crashing!');
 
   const host = getServerHost();
-  app
-    .listen(port, host, async () => {
+  listenOnHost(app, port, host, async () => {
       await migrateWebBrowsingToDefault(); // must run before markOnboarded() so a fresh instance is not mistaken for an existing one.
       await markOnboarded();
       await setupTelemetry();
