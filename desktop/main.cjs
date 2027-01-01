@@ -277,9 +277,9 @@ async function startKokoroIfInstalled(userData) {
   if (process.platform !== "win32") return false;
 
   const installDir = path.join(userData, "services", "kokoro");
-  const uvPath = path.join(userData, "tools", "uv.exe");
+  const pythonPath = path.join(installDir, ".venv", "Scripts", "python.exe");
   const readyMarker = path.join(installDir, ".atlas-kokoro-ready");
-  if (!fs.existsSync(readyMarker) || !fs.existsSync(uvPath)) {
+  if (!fs.existsSync(readyMarker) || !fs.existsSync(pythonPath)) {
     log("Local Kokoro has not been installed yet. Use Settings > Audio > Kokoro to install it.");
     return false;
   }
@@ -302,8 +302,8 @@ async function startKokoroIfInstalled(userData) {
 
   log("Starting the local Kokoro TTS service in CPU mode.");
   kokoroProcess = spawn(
-    uvPath,
-    ["run", "--no-sync", "uvicorn", "api.src.main:app", "--host", "127.0.0.1", "--port", String(KOKORO_PORT)],
+    pythonPath,
+    ["-m", "uvicorn", "api.src.main:app", "--host", "127.0.0.1", "--port", String(KOKORO_PORT)],
     {
       cwd: installDir,
       env,
