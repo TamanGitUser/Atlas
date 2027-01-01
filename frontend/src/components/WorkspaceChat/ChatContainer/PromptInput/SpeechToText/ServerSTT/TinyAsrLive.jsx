@@ -3,6 +3,7 @@ import { Headphones } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
 import { ASSISTANT_MESSAGE_COMPLETE_EVENT } from "@/components/contexts/TTSProvider";
 import Appearance from "@/models/appearance";
+import { getHandsFreeTtsReadoutMode } from "@/utils/chat/handsFreeTtsReadout";
 import System from "@/models/system";
 import showToast from "@/utils/toast";
 import MicButton from "../MicButton";
@@ -382,8 +383,8 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
       const chatId = String(event?.detail?.chatId || "").replace(/["\\]/g, "");
       if (!chatId) return;
 
-      // Keep the microphone armed while audio is prepared. The TTS button
-      // requests a brief spoken readout while the full answer remains in chat.
+      // Keep the microphone armed while audio is prepared. The selected
+      // readout mode determines how much of the assistant response is spoken.
       startListening().catch((error) => {
         console.warn("Could not re-arm the hands-free microphone:", error);
       });
@@ -401,7 +402,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
           if (!alreadyPlaying) {
             window.dispatchEvent(
               new CustomEvent("atlas:tts-play-chat", {
-                detail: { chatId, brief: true },
+                detail: { chatId, readoutMode: getHandsFreeTtsReadoutMode() },
               })
             );
           }
