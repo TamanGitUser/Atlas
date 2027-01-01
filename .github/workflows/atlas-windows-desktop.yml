@@ -147,9 +147,32 @@ jobs:
           node --check desktop/main.cjs
           node --check desktop/preload.cjs
 
+      - name: Check Kokoro installer PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "desktop/scripts/install-kokoro.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            throw "The local Kokoro installer script contains PowerShell syntax errors."
+          }
+
       - name: Build NSIS installer
         working-directory: desktop
         run: npm run dist:win
+
+      - name: Verify packaged Kokoro setup script
+        shell: pwsh
+        run: |
+          $kokoroInstaller = Join-Path $PWD "desktop/release/win-unpacked/resources/scripts/install-kokoro.ps1"
+          if (-not (Test-Path $kokoroInstaller)) {
+            throw "The Kokoro setup script was not packaged with the Windows application."
+          }
 
       - name: Smoke-test packaged SQLite migrations
         shell: pwsh
