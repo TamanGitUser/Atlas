@@ -60,7 +60,7 @@ jobs:
       - name: Generate Prisma client
         working-directory: server
         shell: pwsh
-        run: node .\node_modules\prisma\build\index.js generate --schema=.`"prisma\schema.prisma`"
+        run: node .\node_modules\prisma\build\index.js generate --schema=.\prisma\schema.prisma
 
       - name: Install collector production dependencies and bundled Chromium
         working-directory: collector
