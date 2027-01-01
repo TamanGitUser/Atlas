@@ -82,8 +82,8 @@ function ensureLanFirewallRule() {
   if (hasLanFirewallRule()) return true;
 
   const script = [
-    `$args = @("advfirewall","firewall","add","rule","name=${LAN_FIREWALL_RULE}","dir=in","action=allow","protocol=TCP","localport=${APP_PORT}","profile=private","remoteip=localsubnet")`,
-    `$process = Start-Process -FilePath (Join-Path $env:SystemRoot "System32\\netsh.exe") -ArgumentList $args -Verb RunAs -Wait -PassThru`,
+    `$netshArgs = @("advfirewall","firewall","add","rule","name=${LAN_FIREWALL_RULE}","dir=in","action=allow","protocol=TCP","localport=${APP_PORT}","profile=private","remoteip=localsubnet")`,
+    `$process = Start-Process -FilePath (Join-Path $env:SystemRoot "System32\\netsh.exe") -ArgumentList $netshArgs -Verb RunAs -Wait -PassThru`,
     "exit $process.ExitCode",
   ].join("; ");
   const result = spawnSync(
