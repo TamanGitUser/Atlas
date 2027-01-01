@@ -21,12 +21,14 @@ const { TelegramBotService } = require("../telegramBot");
 // build and copy frontend to server/public with correct API_BASE and start server in prod model and all should be ok
 
 /**
- * Optional listener binding. Leaving SERVER_HOST unset preserves Node's
- * existing default behavior; set it to 0.0.0.0 for IPv4 LAN access or
- * 127.0.0.1 to restrict the server to this PC.
+ * Production ATLAS installs are reachable from devices on the same trusted
+ * LAN by default. Set SERVER_HOST=127.0.0.1 to opt back into PC-only access.
+ * Development mode keeps Node's previous default binding behavior.
  */
 function getServerHost() {
-  return process.env.SERVER_HOST?.trim() || null;
+  const configuredHost = process.env.SERVER_HOST?.trim();
+  if (configuredHost) return configuredHost;
+  return process.env.NODE_ENV === "production" ? "0.0.0.0" : null;
 }
 
 function listenOnHost(server, port, host, onListening) {
