@@ -4,15 +4,10 @@ import Workspace from "@/models/workspace";
 import showToast from "@/utils/toast";
 import { useTranslation } from "react-i18next";
 import playPcmStream from "./pcmStream";
-import { getHandsFreeSpokenText } from "@/utils/chat/handsFreeTtsReadout";
-import selectPreferredSpeechVoice from "@/utils/chat/selectPreferredSpeechVoice";
 
-let browserFallbackWarningShown = false;
-
-export default function AsyncTTSMessage({ slug, chatId, message }) {
+export default function AsyncTTSMessage({ slug, chatId }) {
   const playerRef = useRef(null);
   const streamRef = useRef(null);
-  const fallbackUtteranceRef = useRef(null);
   const speakMessageRef = useRef(null);
   const [speaking, setSpeaking] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -25,15 +20,6 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
     window.dispatchEvent(new CustomEvent(name, { detail: { chatId, ...extra } }));
   }
 
-  function stopBrowserSpeech(notify = true) {
-    const utterance = fallbackUtteranceRef.current;
-    fallbackUtteranceRef.current = null;
-    if (utterance && window.speechSynthesis?.speaking)
-      window.speechSynthesis.cancel();
-    setSpeaking(false);
-    setLoading(false);
-    if (notify) emitTtsEvent("atlas:tts-ended", { interrupted: true });
-  }
 
   function stopStream(notify = true) {
     const session = streamRef.current;
@@ -50,10 +36,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
     if (notify) emitTtsEvent("atlas:tts-ended", { interrupted: true });
   }
 
-  function startBrowserFallback(readoutMode = "full", reason = null) {
-    // Do not silently fall back to browser/cloud-dependent voices. Atlas's
-    // default Kokoro engine is local-only; if it is unavailable, report that
-    // clearly rather than sending speech to an uncontrolled browser provider.
+  function reportLocalTtsUnavailable(reason = null) {
     setLoading(false);
     setSpeaking(false);
     emitTtsEvent("atlas:tts-ended", { fallbackUnavailable: true });
@@ -62,66 +45,6 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
       "error",
       { clear: true }
     );
-    return;
-
-    /* Browser speech fallback intentionally disabled for local-first privacy.
-    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-      setLoading(false);
-      setSpeaking(false);
-      emitTtsEvent("atlas:tts-ended", { fallbackUnavailable: true });
-      showToast(
-        reason || "No text-to-speech engine is available. Configure Gemini TTS in Settings → Audio.",
-        "error",
-        { clear: true }
-      );
-      return;
-    }
-
-    const spokenText = getHandsFreeSpokenText(message, readoutMode);
-    if (!spokenText) {
-      setLoading(false);
-      emitTtsEvent("atlas:tts-ended");
-      return;
-    }
-
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(spokenText);
-    const preferredVoice = selectPreferredSpeechVoice(navigator.language || "en-US");
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
-      utterance.lang = preferredVoice.lang || navigator.language || "en-US";
-    } else {
-      utterance.lang = navigator.language || "en-US";
-    }
-    utterance.rate = 1;
-    fallbackUtteranceRef.current = utterance;
-    utterance.onstart = () => {
-      if (fallbackUtteranceRef.current !== utterance) return;
-      setLoading(false);
-      setSpeaking(true);
-      emitTtsEvent("atlas:tts-started", { browserFallback: true });
-      if (!browserFallbackWarningShown) {
-        browserFallbackWarningShown = true;
-        showToast(
-          "The configured TTS provider is unavailable. Atlas is using your browser's voice as a fallback. Configure a working provider in Settings > Audio.",
-          "info",
-          { clear: true }
-        );
-      }
-    };
-    const finish = (error = null) => {
-      if (fallbackUtteranceRef.current !== utterance) return;
-      fallbackUtteranceRef.current = null;
-      setLoading(false);
-      setSpeaking(false);
-      emitTtsEvent("atlas:tts-ended", { browserFallback: true });
-      if (error && error.error !== "canceled" && error.error !== "interrupted")
-        console.warn("Browser TTS playback failed:", error.error);
-    };
-    utterance.onend = () => finish();
-    utterance.onerror = (event) => finish(event);
-    window.speechSynthesis.speak(utterance);
-    */
   }
 
   async function speakMessage({ readoutMode = "full" } = {}) {
@@ -187,7 +110,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
         streamRef.current = null;
         if (session.ownsContext && context.state !== "closed")
           await context.close().catch(() => {});
-        startBrowserFallback(readoutMode);
+        reportLocalTtsUnavailable();
         return;
       }
 
@@ -290,7 +213,6 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
 
       const interrupt = () => {
         stopStream();
-        stopBrowserSpeech();
         if (!player.paused) {
           player.pause();
           player.currentTime = 0;
