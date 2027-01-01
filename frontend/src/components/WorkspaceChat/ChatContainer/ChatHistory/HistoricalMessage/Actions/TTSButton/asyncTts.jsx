@@ -4,30 +4,10 @@ import Workspace from "@/models/workspace";
 import showToast from "@/utils/toast";
 import { useTranslation } from "react-i18next";
 import playPcmStream from "./pcmStream";
-import messageToSpeech from "@/utils/chat/messageToSpeech";
+import { getHandsFreeSpokenText } from "@/utils/chat/handsFreeTtsReadout";
 import selectPreferredSpeechVoice from "@/utils/chat/selectPreferredSpeechVoice";
 
 let browserFallbackWarningShown = false;
-
-function briefSpokenText(message = "") {
-  const plainText = messageToSpeech(message);
-  if (!plainText) return "";
-  const sentences = plainText.match(/[^.!?؟。]+[.!?؟。]?/g) || [plainText];
-  let result = "";
-  for (const rawSentence of sentences) {
-    const sentence = rawSentence.trim();
-    if (!sentence) continue;
-    const candidate = result ? result + " " + sentence : sentence;
-    if (candidate.length <= 360) result = candidate;
-    else if (!result) {
-      const part = sentence.slice(0, 360);
-      const lastSpace = part.lastIndexOf(" ");
-      result = part.slice(0, lastSpace > 180 ? lastSpace : 360).replace(/[,:;\\-–—]+$/, "") + "…";
-    }
-    break;
-  }
-  return result || plainText.slice(0, 360);
-}
 
 export default function AsyncTTSMessage({ slug, chatId, message }) {
   const playerRef = useRef(null);
@@ -37,7 +17,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
   const [speaking, setSpeaking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [audioSrc, setAudioSrc] = useState(null);
-  const [audioSrcBrief, setAudioSrcBrief] = useState(null);
+  const [audioSrcReadoutMode, setAudioSrcReadoutMode] = useState(null);
   const [autoPlay, setAutoPlay] = useState(false);
   const { t } = useTranslation();
 
@@ -70,7 +50,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
     if (notify) emitTtsEvent("atlas:tts-ended", { interrupted: true });
   }
 
-  function startBrowserFallback(brief, reason = null) {
+  function startBrowserFallback(readoutMode = "full", reason = null) {
     if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
       setLoading(false);
       setSpeaking(false);
@@ -83,7 +63,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
       return;
     }
 
-    const spokenText = brief ? briefSpokenText(message) : messageToSpeech(message);
+    const spokenText = getHandsFreeSpokenText(message, readoutMode);
     if (!spokenText) {
       setLoading(false);
       emitTtsEvent("atlas:tts-ended");
@@ -129,7 +109,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
     window.speechSynthesis.speak(utterance);
   }
 
-  async function speakMessage({ brief = false } = {}) {
+  async function speakMessage({ readoutMode = "full" } = {}) {
     if (speaking || loading) {
       stopStream();
       stopBrowserSpeech();
@@ -137,7 +117,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
       return;
     }
 
-    if (audioSrc && audioSrcBrief === brief && playerRef.current) {
+    if (audioSrc && audioSrcReadoutMode === readoutMode && playerRef.current) {
       playerRef.current.play().catch((error) => {
         showToast(error.message, "error", { clear: true });
       });
@@ -148,7 +128,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
     if (audioSrc) {
       URL.revokeObjectURL(audioSrc);
       setAudioSrc(null);
-      setAudioSrcBrief(null);
+      setAudioSrcReadoutMode(null);
     }
 
     const session = {
@@ -184,7 +164,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
         slug,
         chatId,
         session.controller.signal,
-        { brief }
+        { readoutMode }
       );
       if (streamRef.current !== session) return;
 
@@ -192,7 +172,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
         streamRef.current = null;
         if (session.ownsContext && context.state !== "closed")
           await context.close().catch(() => {});
-        startBrowserFallback(brief);
+        startBrowserFallback(readoutMode);
         return;
       }
 
@@ -225,7 +205,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
           setLoading(false);
           emitTtsEvent("atlas:tts-ended");
           setAudioSrc(audio.url);
-          setAudioSrcBrief(brief);
+          setAudioSrcReadoutMode(readoutMode);
           session.cachedAudioUrl = null;
         }, { once: true });
         setLoading(false);
@@ -256,7 +236,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
       emitTtsEvent("atlas:tts-ended");
       const url = URL.createObjectURL(wav);
       setAudioSrc(url);
-      setAudioSrcBrief(brief);
+      setAudioSrcReadoutMode(readoutMode);
     } catch (error) {
       if (streamRef.current !== session) return;
       streamRef.current = null;
@@ -267,7 +247,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
         await session.context.close().catch(() => {});
       if (error?.name === "AbortError") return;
       console.warn("Atlas server TTS failed; switching to browser speech:", error);
-      startBrowserFallback(brief);
+      startBrowserFallback(readoutMode);
     }
   }
 
@@ -303,7 +283,12 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
       };
       const playChat = (event) => {
         if (String(event?.detail?.chatId) !== String(chatId)) return;
-        speakMessageRef.current?.({ brief: Boolean(event?.detail?.brief) });
+        const readoutMode = ["brief", "first_sentence", "full"].includes(event?.detail?.readoutMode)
+          ? event.detail.readoutMode
+          : event?.detail?.brief
+            ? "brief"
+            : "full";
+        speakMessageRef.current?.({ readoutMode });
       };
       window.addEventListener("atlas:tts-interrupt", interrupt);
       window.addEventListener("atlas:tts-play-chat", playChat);
