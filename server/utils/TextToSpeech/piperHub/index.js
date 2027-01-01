@@ -71,6 +71,61 @@ function selectedVoice(setting, allowed, fallback) {
   return allowed.includes(value) ? value : fallback;
 }
 
+function assertUsableSpeech(profile, result) {
+  const audio = Buffer.isBuffer(result?.audio)
+    ? result.audio
+    : Buffer.from(result?.audio || []);
+
+  if (
+    audio.length < 44 ||
+    audio.toString("ascii", 0, 4) !== "RIFF" ||
+    audio.toString("ascii", 8, 12) !== "WAVE"
+  ) {
+    throw new Error("Piper did not return a valid WAV file for " + profile.label + ".");
+  }
+
+  const channels = audio.readUInt16LE(22);
+  const sampleRate = audio.readUInt32LE(24);
+  const bitsPerSample = audio.readUInt16LE(34);
+  const declaredBytes = audio.readUInt32LE(40);
+  const dataBytes = Math.min(declaredBytes, audio.length - 44);
+  const bytesPerSample = bitsPerSample / 8;
+
+  if (!channels || !sampleRate || bitsPerSample !== 16 || dataBytes <= 0) {
+    throw new Error("Piper returned an invalid PCM format for " + profile.label + ".");
+  }
+
+  const duration = dataBytes / (sampleRate * channels * bytesPerSample);
+  if (!Number.isFinite(duration) || duration < 0.8) {
+    throw new Error(
+      "Piper generated only " + duration.toFixed(2) + " seconds for " +
+      profile.label + ". The Persian text is not being phonemized correctly. " +
+      "Atlas now sends Persian text to eSpeak NG as UTF-8; verify that the installed build includes this fix."
+    );
+  }
+
+  let peak = 0;
+  let squareTotal = 0;
+  let sampleCount = 0;
+  const end = 44 + dataBytes;
+  for (let offset = 44; offset + 1 < end; offset += 2) {
+    const sample = audio.readInt16LE(offset);
+    peak = Math.max(peak, Math.abs(sample));
+    squareTotal += sample * sample;
+    sampleCount++;
+  }
+
+  const rms = sampleCount ? Math.sqrt(squareTotal / sampleCount) : 0;
+  if (peak < 100 || rms < 10) {
+    throw new Error(
+      "Piper generated near-silent audio for " + profile.label +
+      " (peak=" + peak + ", RMS=" + rms.toFixed(1) + ")."
+    );
+  }
+
+  return audio;
+}
+
 function getEspeakConfiguration() {
   const root = path.resolve(__dirname, "../../../bin/espeak-ng-runtime");
   const bundledExe = path.join(root, "espeak-ng.exe");
@@ -255,9 +310,7 @@ class PiperHubTTS {
       outputFormat: "wav",
       lengthScale: parseSpeed(profile),
     });
-    if (!result?.audio || !result.audio.length)
-      throw new Error(`Piper returned empty audio for ${profile.label}.`);
-    return Buffer.from(result.audio);
+    return assertUsableSpeech(profile, result);
   }
 
   static async installAllVoices() {
@@ -270,8 +323,7 @@ class PiperHubTTS {
         outputFormat: "wav",
         lengthScale: parseSpeed(profile),
       });
-      if (!sample?.audio?.length)
-        throw new Error(`Piper could not warm up ${profile.label}.`);
+      assertUsableSpeech(profile, sample);
       installed.push({
         id: profile.id,
         label: profile.label,
@@ -288,7 +340,7 @@ class PiperHubTTS {
       outputFormat: "wav",
       lengthScale: parseSpeed(profile),
     });
-    return Buffer.from(result.audio);
+    return assertUsableSpeech(profile, result);
   }
 }
 
