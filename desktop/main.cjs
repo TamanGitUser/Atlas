@@ -536,6 +536,12 @@ ipcMain.handle("atlas:install-kokoro", async () => {
   if (!fs.existsSync(installerPath))
     return { success: false, error: "The Kokoro installer script is missing from this Atlas build." };
 
+  // Stop the service managed by Atlas before replacing its source or voice files.
+  if (kokoroProcess) {
+    await stopChild(kokoroProcess, "Kokoro TTS before repair");
+    kokoroProcess = null;
+  }
+
   await fsp.mkdir(path.dirname(uvPath), { recursive: true });
   log("Starting the local Kokoro model installation.");
   const child = spawn(
@@ -642,6 +648,7 @@ app.on("before-quit", (event) => {
     stopChild(collectorProcess, "Atlas collector"),
     stopChild(ollamaProcess, "Ollama"),
     stopChild(kokoroProcess, "Kokoro TTS"),
+    stopChild(kokoroInstallProcess, "Kokoro installer"),
   ]).finally(() => {
     logStream?.end();
     app.quit();
