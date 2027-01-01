@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-$AtlasRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$AtlasRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $NodePath = Join-Path $AtlasRoot "runtime\node.exe"
 $ServerDir = Join-Path $AtlasRoot "server"
 $CollectorDir = Join-Path $AtlasRoot "collector"
@@ -13,7 +13,9 @@ $CollectorEnvExample = Join-Path $CollectorDir ".env.example"
 
 function New-RandomSecret([int]$Length = 48) {
   $bytes = New-Object byte[] $Length
-  [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  $rng.GetBytes($bytes)
+  $rng.Dispose()
   return [Convert]::ToBase64String($bytes).TrimEnd("=").Replace("+", "-").Replace("/", "_")
 }
 
@@ -44,7 +46,7 @@ if (-not (Test-Path $ServerEnv)) {
   $envText = Set-EnvLine $envText "JWT_SECRET" (New-RandomSecret 48)
   $envText = Set-EnvLine $envText "SIG_KEY" (New-RandomSecret 48)
   $envText = Set-EnvLine $envText "SIG_SALT" (New-RandomSecret 48)
-  Set-Content -Path $ServerEnv -Value $envText -Encoding UTF8
+  [System.IO.File]::WriteAllText($ServerEnv, $envText, (New-Object System.Text.UTF8Encoding($false)))
   Write-Host "Created a fresh, private ATLAS configuration." -ForegroundColor Green
 }
 if (-not (Test-Path $CollectorEnv) -and (Test-Path $CollectorEnvExample)) {
