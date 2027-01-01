@@ -312,6 +312,9 @@ async function startKokoroIfInstalled(userData) {
     VOICES_DIR: "src/voices/v1_0",
     WEB_PLAYER_PATH: "web",
     HF_HUB_DISABLE_TELEMETRY: "1",
+    HF_HUB_OFFLINE: "1",
+    TRANSFORMERS_OFFLINE: "1",
+    HF_DATASETS_OFFLINE: "1",
   };
 
   log("Starting the local Kokoro TTS service in CPU mode.");
