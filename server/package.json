@@ -14,7 +14,8 @@
     "start": "cross-env NODE_ENV=production node index.js",
     "lint": "eslint --fix .",
     "lint:check": "eslint .",
-    "swagger": "node ./swagger/init.js"
+    "swagger": "node ./swagger/init.js",
+    "postinstall": "node scripts/patch-pipertts-stdin-phonemizer.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
