@@ -293,6 +293,34 @@ const System = {
       .then(async (res) => { const data = await res.json().catch(() => ({})); if (!res.ok) throw new Error(data.error || data.message || "Could not load Gemini voices."); return data; })
       .catch((error) => ({ voices: [], error: error.message }));
   },
+  installPiperVoices: async () => {
+    return await fetch(`${API_BASE}/system/install-piper-voices`, {
+      method: "POST",
+      headers: baseHeaders(),
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success)
+          throw new Error(data.error || data.message || "Could not install local Piper voices.");
+        return data;
+      })
+      .catch((error) => ({ success: false, error: error.message }));
+  },
+  piperTtsPreview: async (voiceId) => {
+    return await fetch(
+      `${API_BASE}/system/piper-tts-preview?voice=${encodeURIComponent(voiceId)}`,
+      { method: "GET", headers: baseHeaders(), cache: "no-store" }
+    )
+      .then(async (res) => {
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || data.message || "Could not preview this local Piper voice.");
+        }
+        return await res.blob();
+      })
+      .then((blob) => ({ blob, error: null }))
+      .catch((error) => ({ blob: null, error: error.message }));
+  },
   updateSystem: async (data) => {
     return await fetch(`${API_BASE}/system/update-env`, {
       method: "POST",
