@@ -41,11 +41,21 @@ jobs:
         working-directory: frontend
         run: yarn install --non-interactive --network-timeout 100000
 
+      - name: Lint frontend
+        working-directory: frontend
+        run: yarn lint:check
+
       - name: Build production frontend for same-origin API
         working-directory: frontend
         env:
           VITE_API_BASE: /api
         run: yarn build
+
+      - name: Verify production bundle
+        run: |
+          test -s frontend/dist/_index.html
+          test -s frontend/dist/index.js
+          test -s frontend/dist/index.css
 
       - name: Assemble browser UI bundle
         run: |
