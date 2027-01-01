@@ -111,7 +111,7 @@ async function showLanAccessInfo(info) {
       : "Windows Firewall permission was not granted or the rule could not be created. Phone access may be blocked.",
     "Keep the PC and phone on the same Wi-Fi. Do not expose this port to the public internet.",
     "Mobile browser microphone access requires HTTPS with a certificate trusted by the phone. Text chat and audio playback work over local HTTP.",
-  ].join("\\n");
+  ].join("\n");
 
   const result = await dialog.showMessageBox(mainWindow, {
     type: "info",
@@ -174,8 +174,8 @@ async function ensureUserEnvironment() {
     SIG_SALT: existing.SIG_SALT || crypto.randomBytes(32).toString("hex"),
   };
 
-  // Keep the app and document collector private to this computer. The regular
-  // server settings and model/provider paths are persisted in this user-owned file.
+  // The document collector stays private to this computer. Server settings and
+  // model/provider paths are persisted in this user-owned file.
   const envText = Object.entries(config)
     .map(([key, value]) => `${key}=${quoteEnv(value)}`)
     .join("\n");
@@ -545,7 +545,7 @@ function isLocalAppUrl(value) {
   }
 }
 
-function openBrowserWindow() {
+async function openBrowserWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -582,7 +582,7 @@ function openBrowserWindow() {
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
-  mainWindow.loadURL(APP_URL);
+  await mainWindow.loadURL(APP_URL);
 }
 
 const FILE_PICKER_FILTERS = {
@@ -743,7 +743,7 @@ async function stopChild(child, name) {
 app.whenReady().then(async () => {
   try {
     await bootLocalServices();
-    openBrowserWindow();
+    await openBrowserWindow();
     await showLanAccessInfo(lanAccessInfo);
   } catch (error) {
     log(`Startup failed: ${error.stack || error.message}`);
@@ -776,5 +776,5 @@ app.on("window-all-closed", () => {
 
 app.on("activate", () => {
   if (BrowserWindow.getAllWindows().length === 0 && serverProcess && serverProcess.exitCode === null)
-    openBrowserWindow();
+    openBrowserWindow().catch((error) => log(`Could not reopen Atlas window: ${error.message}`));
 });
