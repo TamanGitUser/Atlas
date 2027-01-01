@@ -15,11 +15,27 @@ function firstSentence(text) {
 }
 
 function briefPreview(text) {
-  const sentence = firstSentence(text);
-  if (sentence.length <= BRIEF_MAX_CHARS) return sentence;
-  const clipped = sentence.slice(0, BRIEF_MAX_CHARS);
-  const lastSpace = clipped.lastIndexOf(" ");
-  return clipped.slice(0, lastSpace > 180 ? lastSpace : BRIEF_MAX_CHARS).replace(/[,:;–—-]+$/, "") + "…";
+  const sentences = String(text || "").match(/[^.!?؟。]+[.!?؟。]?/g) || [text];
+  let spoken = "";
+  for (const rawSentence of sentences) {
+    const sentence = rawSentence.trim();
+    if (!sentence) continue;
+    const candidate = spoken ? spoken + " " + sentence : sentence;
+    if (candidate.length <= BRIEF_MAX_CHARS) {
+      spoken = candidate;
+      continue;
+    }
+    if (!spoken) {
+      const clipped = sentence.slice(0, BRIEF_MAX_CHARS);
+      const lastSpace = clipped.lastIndexOf(" ");
+      spoken =
+        clipped
+          .slice(0, lastSpace > 180 ? lastSpace : BRIEF_MAX_CHARS)
+          .replace(/[,:;–—-]+$/, "") + "…";
+    }
+    break;
+  }
+  return spoken || String(text || "").slice(0, BRIEF_MAX_CHARS);
 }
 
 export function getHandsFreeSpokenText(message, mode = "full") {
