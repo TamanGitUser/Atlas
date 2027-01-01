@@ -12,3 +12,8 @@ The project-specific desktop wrapper and Atlas branding are additions to the ups
 
 
 TinyASR is included as an optional native speech-recognition runtime, built from [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr). The TinyASR source library is licensed under the Apache License 2.0; its source license is available at https://github.com/dkaraush/tinyasr/blob/main/LICENSE. Model weights are separate assets hosted by TelegramMessenger on Hugging Face and are downloaded by the user, not bundled in the Atlas installer. Check the model repository for the applicable model-asset terms before redistribution.
+
+
+PiperHub TTS is an optional local speech engine powered by [pipertts](https://github.com/itsrealfortune/pipertts). The pipertts native runtime includes GPL-3.0-or-later components; its package files and license remain in the packaged server dependencies. The Windows build also includes the eSpeak NG 1.52.0 command-line phonemizer runtime, distributed under its upstream component licenses. The matching eSpeak NG 1.52.0 source archive is included under `resources/licenses/espeak-ng-source-1.52.0.zip`.
+
+The Genji (Ganji), Genji Adabi, and Ryan Piper models are obtained from PiperHub's official Piper voice catalogue and are identified there as MIT-licensed. The OE Australian custom model is downloaded from the OpenEnsemble Hugging Face repository; that repository does not currently display a separate model license field. Atlas does not bundle any of these model files; the user downloads them directly through Atlas, and should review the upstream model terms before redistribution.
