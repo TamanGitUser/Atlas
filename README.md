@@ -16,10 +16,15 @@ Atlas is under active development. The source includes Atlas branding, direct lo
 
 - A dark, low-glare interface with muted lavender accents and an ice-blue mountain mark.
 - A Windows desktop application and installer, built through GitHub Actions.
+- Built-in phone/tablet browser access over trusted local Wi-Fi, including automatic LAN address discovery and a Private-profile Windows Firewall rule.
 - Connections to existing local model runtimes such as Ollama and LM Studio.
 - Direct llama.cpp GGUF loading that points to existing model files without copying them.
 - Configurable Whisper.cpp executable/model paths and local microphone transcription. FFmpeg is required for audio conversion; put it on PATH or select its executable in Audio Preferences.
 - Workspace, document, chat, and agent functionality inherited from the upstream project.
+
+## Phone browser access
+
+The Windows desktop app starts its web server on the local network by default and keeps the document collector restricted to loopback. On first launch, Windows may ask once for permission to add a firewall rule scoped to the Private network and local subnet. Atlas then displays the phone URL and offers to copy it. Open that address in Chrome on a phone connected to the same Wi-Fi. Set `LAN_ACCESS_ENABLED=false` in the Atlas user `.env` file to turn off LAN access. Do not expose port 3001 to the public internet. Mobile browser microphone access requires HTTPS with a certificate trusted by the phone; text chat and audio playback work over local HTTP.
 
 ## Development
 
