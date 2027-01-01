@@ -122,10 +122,7 @@ export default function TextToSpeechProvider({ settings }) {
             </p>
           </div>
           <p className="text-xs leading-[18px] font-base text-white text-opacity-60">
-            Here you can specify what kind of text-to-speech providers you would
-            want to use throughout Atlas, independently of the AI model that
-            generates each response. Atlas Voice runs locally by default; cloud
-            speech providers remain optional.
+            Choose the speech engine Atlas uses independently of the AI model that generates each response. Kokoro is the local default; cloud speech providers remain optional.
           </p>
         </div>
         <div className="w-full justify-end flex">
