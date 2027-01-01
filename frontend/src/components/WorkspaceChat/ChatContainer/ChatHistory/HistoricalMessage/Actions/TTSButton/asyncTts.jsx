@@ -89,7 +89,7 @@ export default function AsyncTTSMessage({ slug, chatId, message }) {
       if (!browserFallbackWarningShown) {
         browserFallbackWarningShown = true;
         showToast(
-          "Gemini TTS is not configured or unavailable. Atlas is using your browser's voice until Gemini TTS is configured.",
+          "The configured TTS provider is unavailable. Atlas is using your browser's voice as a fallback. Configure a working provider in Settings > Audio.",
           "info",
           { clear: true }
         );
