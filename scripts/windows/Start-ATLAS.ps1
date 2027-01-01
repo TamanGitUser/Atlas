@@ -70,7 +70,7 @@ $ruleCheck = & netsh.exe advfirewall firewall show rule "name=$ruleName" 2>&1
 if ($LASTEXITCODE -ne 0) {
   $firewallArgs = @(
     "advfirewall", "firewall", "add", "rule",
-    "name=$ruleName", "dir=in", "action=allow", "protocol=TCP",
+    'name="ATLAS LAN TCP 3001"', "dir=in", "action=allow", "protocol=TCP",
     "localport=3001", "profile=private", "remoteip=localsubnet"
   )
   try {
