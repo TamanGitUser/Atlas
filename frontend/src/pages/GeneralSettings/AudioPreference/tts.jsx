@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import System from "@/models/system";
+import Appearance from "@/models/appearance";
 import showToast from "@/utils/toast";
 import LLMItem from "@/components/LLMSelection/LLMItem";
 import CTAButton from "@/components/lib/CTAButton";
@@ -76,7 +77,10 @@ export default function TextToSpeechProvider({ settings }) {
   const [saving, setSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(
-    settings?.TextToSpeechProvider || "piper_local"
+    settings?.TextToSpeechProvider || "kokoro"
+  );
+  const [handsFreeReadoutMode, setHandsFreeReadoutMode] = useState(
+    Appearance.get("handsFreeTtsReadoutMode") || "full"
   );
 
   const handleSubmit = async (e) => {
@@ -160,6 +164,27 @@ export default function TextToSpeechProvider({ settings }) {
             PROVIDERS.find(
               (provider) => provider.value === selectedProvider
             )?.options(settings)}
+        </div>
+        <div className="mt-8 pt-6 border-t border-white/10 flex flex-col gap-y-2 max-w-3xl">
+          <p className="text-base font-bold text-white">Hands-free response readout</p>
+          <p className="text-xs leading-[18px] text-white/60">
+            Choose how much of each assistant response Atlas speaks automatically during a hands-free conversation. The regular Speak Message button always reads the complete message.
+          </p>
+          <select
+            value={handsFreeReadoutMode}
+            onChange={(event) => {
+              const mode = event.target.value;
+              setHandsFreeReadoutMode(mode);
+              Appearance.set("handsFreeTtsReadoutMode", mode);
+            }}
+            className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none w-full sm:w-80 p-2.5"
+            aria-label="Hands-free response readout length"
+          >
+            <option value="brief">Brief preview (up to 360 characters)</option>
+            <option value="first_sentence">First sentence (complete)</option>
+            <option value="full">Full response (default)</option>
+          </select>
+          <p className="text-xs text-white/50">Saved on this device automatically. Full response is selected by default.</p>
         </div>
       </div>
     </form>
