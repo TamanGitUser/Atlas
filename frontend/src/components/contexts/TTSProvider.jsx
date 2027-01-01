@@ -19,7 +19,7 @@ const TTSProviderContext = createContext();
  */
 export function TTSProvider({ children }) {
   const [settings, setSettings] = useState({});
-  const [provider, setProvider] = useState("piper_local");
+  const [provider, setProvider] = useState("kokoro");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export function TTSProvider({ children }) {
       try {
         const _settings = await System.keys();
         if (!active) return;
-        setProvider(_settings?.TextToSpeechProvider ?? "piper_local");
+        setProvider(_settings?.TextToSpeechProvider ?? "kokoro");
         setSettings(_settings);
       } catch (error) {
         console.error("Could not refresh Atlas speech settings:", error);
