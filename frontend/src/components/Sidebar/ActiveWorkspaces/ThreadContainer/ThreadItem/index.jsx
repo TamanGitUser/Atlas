@@ -72,7 +72,7 @@ export default function ThreadItem({
         className="h-full shrink-0"
       />
       <div
-        className={`flex w-0 min-w-0 flex-1 items-center gap-0 pr-2 overflow-hidden group/thread relative ${isActive ? "bg-[var(--theme-sidebar-thread-selected)] light:bg-blue-200" : "hover:bg-theme-sidebar-subitem-hover light:hover:bg-slate-300"} rounded-[4px]`}
+        className={`flex min-w-0 flex-1 items-center gap-0 pr-2 overflow-hidden group/thread relative ${isActive ? "bg-[var(--theme-sidebar-thread-selected)] light:bg-blue-200" : "hover:bg-theme-sidebar-subitem-hover light:hover:bg-slate-300"} rounded-[4px]`}
       >
         {thread.deleted ? (
           <div className="w-full min-w-0 flex justify-between overflow-hidden">
@@ -102,7 +102,7 @@ export default function ThreadItem({
             to={linkTo}
             data-tooltip-id="workspace-thread-name"
             data-tooltip-content={thread.name}
-            className="block w-0 min-w-0 flex-1 basis-0 pl-2 py-1 overflow-hidden"
+            className="block min-w-0 flex-1 basis-0 pl-2 py-1 overflow-hidden"
             aria-current={isActive ? "page" : ""}
           >
             <p
@@ -133,12 +133,18 @@ export default function ThreadItem({
                 />
               </button>
             ) : (
-              <div className="flex items-center w-fit md:invisible md:group-hover/thread:visible md:group-focus-within/thread:visible gap-x-1">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center md:invisible md:group-hover/thread:visible md:group-focus-within/thread:visible">
                 <button
                   type="button"
-                  className="border-none"
-                  onClick={() => setShowOptions(!showOptions)}
+                  className="flex h-8 w-8 items-center justify-center rounded-md border-none hover:bg-white/10 light:hover:bg-slate-300"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setShowOptions((visible) => !visible);
+                  }}
                   aria-label="Thread options"
+                  aria-haspopup="menu"
+                  aria-expanded={showOptions}
                 >
                   <DotsThree
                     className="text-slate-300 light:text-theme-text-secondary hover:text-white hover:light:text-theme-text-primary"
@@ -179,12 +185,43 @@ function OptionsMenu({
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState(thread.name || "");
   const [saving, setSaving] = useState(false);
+  const [menuPosition, setMenuPosition] = useState(null);
 
   useEffect(() => {
     if (!renaming) return;
     const timer = window.setTimeout(() => renameInputRef.current?.focus(), 0);
     return () => window.clearTimeout(timer);
   }, [renaming]);
+
+  useEffect(() => {
+    const updateMenuPosition = () => {
+      const anchor = containerRef.current?.getBoundingClientRect();
+      if (!anchor) return;
+
+      const width = Math.min(210, Math.max(160, window.innerWidth - 16));
+      const height = menuRef.current?.getBoundingClientRect().height ?? 96;
+      const maxLeft = Math.max(8, window.innerWidth - width - 8);
+      const left = Math.min(maxLeft, Math.max(8, anchor.right - width));
+      const below = anchor.bottom + 5;
+      const top =
+        below + height <= window.innerHeight - 8
+          ? below
+          : Math.max(8, anchor.top - height - 5);
+
+      setMenuPosition({ top, left, width });
+    };
+
+    updateMenuPosition();
+    const frame = window.requestAnimationFrame(updateMenuPosition);
+    window.addEventListener("resize", updateMenuPosition);
+    window.addEventListener("scroll", updateMenuPosition, true);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", updateMenuPosition);
+      window.removeEventListener("scroll", updateMenuPosition, true);
+    };
+  }, [containerRef]);
 
   useEffect(() => {
     const outsideClick = (event) => {
@@ -301,10 +338,21 @@ function OptionsMenu({
 
   return (
     <>
-      <div
-        ref={menuRef}
-        className="absolute w-fit z-[20] top-[25px] right-[10px] bg-zinc-900 light:bg-theme-bg-sidebar light:border-[1px] light:border-theme-sidebar-border rounded-lg p-1"
-      >
+      {menuPosition &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            aria-label="Conversation options"
+            style={{
+              position: "fixed",
+              top: menuPosition.top,
+              left: menuPosition.left,
+              width: menuPosition.width,
+              zIndex: 1000,
+            }}
+            className="bg-zinc-900 light:bg-theme-bg-sidebar light:border-[1px] light:border-theme-sidebar-border rounded-lg p-1 shadow-xl"
+          >
         <button
           onClick={beginRename}
           type="button"
@@ -321,7 +369,9 @@ function OptionsMenu({
           <Trash size={18} />
           <p className="text-sm">Delete Conversation</p>
         </button>
-      </div>
+          </div>,
+          document.body
+        )}
       {renaming &&
         createPortal(
           <div
