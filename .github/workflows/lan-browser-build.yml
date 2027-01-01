@@ -96,7 +96,9 @@ jobs:
           $nodeExe = (Get-Command node).Source
           Copy-Item -Path $nodeExe -Destination (Join-Path $runtimeDir "node.exe") -Force
 
-          Copy-Item -Path "scripts\windows" -Destination (Join-Path $out "scripts") -Recurse -Force
+          $scriptDest = Join-Path $out "scripts\windows"
+          New-Item -ItemType Directory -Force -Path $scriptDest | Out-Null
+          Copy-Item -Path "scripts\windows\*" -Destination $scriptDest -Recurse -Force
           Copy-Item -Path "Start-ATLAS.bat","Stop-ATLAS.bat","LAN_ACCESS.md" -Destination $out -Force
           Copy-Item -Path $env:PUPPETEER_CACHE_DIR -Destination (Join-Path $out "puppeteer-cache") -Recurse -Force
 
@@ -122,7 +124,8 @@ jobs:
           if (Test-Path $archive) { Remove-Item $archive -Force }
           $sevenZip = "C:\Program Files\7-Zip\7z.exe"
           if (Test-Path $sevenZip) {
-            & $sevenZip a -tzip -mx=3 $archive (Join-Path $out "*")
+            Push-Location $out
+            try { & $sevenZip a -tzip -mx=3 $archive ".\*" } finally { Pop-Location }
             if ($LASTEXITCODE -ne 0) { throw "7-Zip packaging failed." }
           } else {
             Compress-Archive -Path (Join-Path $out "*") -DestinationPath $archive -CompressionLevel Fastest
