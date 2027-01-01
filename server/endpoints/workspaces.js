@@ -52,6 +52,13 @@ const {
   workspaceDeletionProtection,
 } = require("../utils/middleware/workspaceDeletionProtection");
 
+function firstSentenceSpokenReadout(text) {
+  const normalized = String(text || "").replace(/\\s+/g, " ").trim();
+  if (!normalized) return "";
+  const sentences = normalized.match(/[^.!?؟。]+[.!?؟。]?/g) || [];
+  return sentences.find((sentence) => sentence.trim())?.trim() || normalized;
+}
+
 function briefSpokenReadout(text, maxChars = 360) {
   const normalized = String(text || "").replace(/\s+/g, " ").trim();
   if (!normalized) return "";
@@ -744,10 +751,13 @@ function workspaceEndpoints(app) {
 
         const chatResponse = safeJsonParse(wsChat.response, null);
         const fullText = messageToSpeech(chatResponse?.text);
+        const readoutMode = String(request.query?.mode || "full");
         const text =
-          request.query?.mode === "brief"
+          readoutMode === "brief"
             ? briefSpokenReadout(fullText)
-            : fullText;
+            : readoutMode === "first_sentence"
+              ? firstSentenceSpokenReadout(fullText)
+              : fullText;
         if (!text) return response.sendStatus(204).end();
 
         const TTSProvider = getTTSProvider();
