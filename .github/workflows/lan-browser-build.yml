@@ -1,0 +1,62 @@
+name: ATLAS LAN browser build
+
+on:
+  push:
+    branches:
+      - feature/lan-browser-access
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-web:
+    name: Validate server changes and build web UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out ATLAS
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Enable Yarn Classic
+        run: |
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+          yarn --version
+
+      - name: Check changed server files parse
+        run: |
+          node --check server/utils/boot/index.js
+          node --check server/utils/boot/MetaGenerator.js
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: yarn install --non-interactive --network-timeout 100000
+
+      - name: Build production frontend for same-origin API
+        working-directory: frontend
+        env:
+          VITE_API_BASE: /api
+        run: yarn build
+
+      - name: Assemble browser UI bundle
+        run: |
+          mkdir -p server/public
+          cp -a frontend/dist/. server/public/
+          zip -qr ATLAS-LAN-Web-Build.zip server/public LAN_ACCESS.md
+
+      - name: Upload browser UI build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ATLAS-LAN-Web-Build-${{ github.sha }}
+          path: ATLAS-LAN-Web-Build.zip
+          if-no-files-found: error
+          retention-days: 14
