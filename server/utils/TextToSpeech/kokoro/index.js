@@ -14,7 +14,7 @@ class KokoroTTS {
     });
 
     this.model = "kokoro";
-    this.voice = process.env.TTS_KOKORO_VOICE_MODEL ?? "af_bella";
+    this.voice = process.env.TTS_KOKORO_VOICE_MODEL || "am_puck";
     this.#log(
       `Service (${process.env.TTS_KOKORO_ENDPOINT}) with voice: ${this.voice}`
     );

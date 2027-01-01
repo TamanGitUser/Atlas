@@ -568,7 +568,7 @@ const SystemSettings = {
       // Kokoro TTS
       TTSKokoroEndpoint: process.env.TTS_KOKORO_ENDPOINT,
       TTSKokoroKey: !!process.env.TTS_KOKORO_KEY,
-      TTSKokoroVoiceModel: process.env.TTS_KOKORO_VOICE_MODEL,
+      TTSKokoroVoiceModel: process.env.TTS_KOKORO_VOICE_MODEL || "am_puck",
 
       // Gemini TTS
       TTSGeminiProjectId: process.env.TTS_GEMINI_PROJECT_ID || "",

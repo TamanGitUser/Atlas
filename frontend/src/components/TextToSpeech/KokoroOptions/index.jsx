@@ -1,6 +1,17 @@
 import { useEffect, useState } from "react";
 import System from "@/models/system";
 
+const DEFAULT_KOKORO_VOICE = "am_puck";
+const RECOMMENDED_KOKORO_VOICES = [
+  { id: "am_puck", name: "AM Puck (default)" },
+  { id: "af_heart", name: "AF Heart" },
+  { id: "bf_emma", name: "BF Emma" },
+  { id: "am_onyx", name: "AM Onyx" },
+];
+const RECOMMENDED_KOKORO_VOICE_IDS = new Set(
+  RECOMMENDED_KOKORO_VOICES.map((voice) => voice.id)
+);
+
 export default function KokoroTTSOptions({ settings }) {
   const [endpoint, setEndpoint] = useState(
     settings?.TTSKokoroEndpoint || "http://localhost:8880/v1"
@@ -80,12 +91,17 @@ function KokoroVoiceSelection({ settings, endpoint, apiKey = null }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+
     async function findVoices() {
       if (!endpoint) {
-        setVoices([]);
-        setLoading(false);
+        if (active) {
+          setVoices([]);
+          setLoading(false);
+        }
         return;
       }
+
       setLoading(true);
       try {
         const { models } = await System.customModels(
@@ -93,76 +109,87 @@ function KokoroVoiceSelection({ settings, endpoint, apiKey = null }) {
           apiKey,
           endpoint
         );
-        setVoices(models || []);
+        if (active) setVoices(Array.isArray(models) ? models : []);
       } catch {
-        setVoices([]);
+        if (active) setVoices([]);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
+
     findVoices();
+    return () => {
+      active = false;
+    };
   }, [endpoint, apiKey]);
 
-  if (loading) {
-    return (
-      <div className="flex flex-col w-60">
-        <label className="text-white text-sm font-semibold block mb-3">
-          Voice Model
-        </label>
-        <select
-          name="TTSKokoroVoiceModel"
-          disabled={true}
-          className="border-none bg-theme-settings-input-bg border-gray-500 text-white text-sm rounded-lg block w-full p-2.5"
-        >
-          <option disabled={true} selected={true}>
-            -- loading available voices --
-          </option>
-        </select>
-      </div>
-    );
+  const additionalVoicesById = new Map();
+  for (const voice of voices) {
+    const id = String(voice?.id || "").trim();
+    const normalizedId = id.toLowerCase();
+    if (
+      !id ||
+      RECOMMENDED_KOKORO_VOICE_IDS.has(normalizedId) ||
+      additionalVoicesById.has(normalizedId)
+    ) {
+      continue;
+    }
+    additionalVoicesById.set(normalizedId, {
+      ...voice,
+      id,
+      name: voice.name || id,
+    });
   }
-
-  if (voices.length === 0) {
-    return (
-      <div className="flex flex-col w-60">
-        <label className="text-white text-sm font-semibold block mb-3">
-          Voice Model
-        </label>
-        <input
-          type="text"
-          name="TTSKokoroVoiceModel"
-          className="border-none bg-theme-settings-input-bg text-white placeholder:text-theme-settings-input-placeholder text-sm rounded-lg focus:outline-primary-button active:outline-primary-button outline-none block w-full p-2.5"
-          placeholder="af_bella"
-          defaultValue={settings?.TTSKokoroVoiceModel ?? "af_bella"}
-          required={true}
-          autoComplete="off"
-          spellCheck={false}
-        />
-        <p className="text-xs leading-[18px] font-base text-white text-opacity-60 mt-2">
-          Could not reach the Kokoro server to load voices. Enter a voice id
-          manually.
-        </p>
-      </div>
+  const additionalVoices = Array.from(additionalVoicesById.values());
+  const selectedVoice =
+    settings?.TTSKokoroVoiceModel || DEFAULT_KOKORO_VOICE;
+  const selectedVoiceId = String(selectedVoice).toLowerCase();
+  const selectedVoiceIsNotListed =
+    !RECOMMENDED_KOKORO_VOICE_IDS.has(selectedVoiceId) &&
+    !additionalVoices.some(
+      (voice) => voice.id.toLowerCase() === selectedVoiceId
     );
-  }
 
   return (
     <div className="flex flex-col w-60">
       <label className="text-white text-sm font-semibold block mb-3">
-        Voice Model
+        Kokoro Voice
       </label>
       <select
         name="TTSKokoroVoiceModel"
         required={true}
-        defaultValue={settings?.TTSKokoroVoiceModel ?? "af_bella"}
+        defaultValue={selectedVoice}
         className="border-none bg-theme-settings-input-bg border-gray-500 text-white text-sm rounded-lg block w-full p-2.5"
       >
-        {voices.map((voice) => (
-          <option key={voice.id} value={voice.id}>
-            {voice.name}
-          </option>
-        ))}
+        <optgroup label="Recommended voices">
+          {RECOMMENDED_KOKORO_VOICES.map((voice) => (
+            <option key={voice.id} value={voice.id}>
+              {voice.name}
+            </option>
+          ))}
+        </optgroup>
+        {additionalVoices.length > 0 && (
+          <optgroup label="Other voices from your Kokoro server">
+            {additionalVoices.map((voice) => (
+              <option key={voice.id} value={voice.id}>
+                {voice.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        {selectedVoiceIsNotListed && (
+          <optgroup label="Saved voice">
+            <option value={selectedVoice}>{selectedVoice}</option>
+          </optgroup>
+        )}
       </select>
+      <p className="text-xs leading-[18px] font-base text-white text-opacity-60 mt-2">
+        {loading
+          ? "Loading additional voices from your Kokoro server. AM Puck, AF Heart, BF Emma, and AM Onyx are always available as recommended choices."
+          : voices.length === 0
+            ? "Could not reach the Kokoro server. The four recommended voices remain selectable; start Kokoro FastAPI before using speech."
+            : "AM Puck is the default voice. The other recommended voices and any additional voices exposed by your server are available above."}
+      </p>
     </div>
   );
 }
