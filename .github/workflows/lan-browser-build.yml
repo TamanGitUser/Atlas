@@ -137,12 +137,9 @@ jobs:
       - name: Validate complete package
         shell: pwsh
         run: |
-          if ((Get-Item "ATLAS-Windows-LAN-Full-Build.zip").Length -lt 100000000) {
-            throw "The package is unexpectedly small; server and collector dependencies may be missing."
-          }
-          tar -tf "ATLAS-Windows-LAN-Full-Build.zip" | Select-String -Pattern "server/index.js","collector/index.js","server/public/_index.html","runtime/node.exe","Start-ATLAS.bat","scripts/windows/Start-ATLAS.ps1" | ForEach-Object { Write-Host $_ }
+          tar -tf "ATLAS-Windows-LAN-Full-Build.zip" | Select-String -Pattern "server/index.js","collector/index.js","server/public/_index.html","runtime/node.exe","Start-ATLAS.bat","scripts/windows/Start-ATLAS.ps1","server/node_modules/express/package.json","collector/node_modules/puppeteer/package.json" | ForEach-Object { Write-Host $_ }
           $listing = tar -tf "ATLAS-Windows-LAN-Full-Build.zip" | Out-String
-          foreach ($required in @("server/index.js","collector/index.js","runtime/node.exe","Start-ATLAS.bat")) {
+          foreach ($required in @("server/index.js","collector/index.js","runtime/node.exe","Start-ATLAS.bat","server/node_modules/express/package.json","collector/node_modules/puppeteer/package.json")) {
             if ($listing -notmatch [regex]::Escape($required)) { throw "Missing package component: $required" }
           }
 
