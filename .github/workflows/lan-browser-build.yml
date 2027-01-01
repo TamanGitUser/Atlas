@@ -1,4 +1,4 @@
-name: ATLAS LAN browser build
+name: ATLAS Windows LAN full build
 
 on:
   push:
@@ -13,10 +13,10 @@ permissions:
   contents: read
 
 jobs:
-  build-web:
-    name: Validate server changes and build web UI
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  build-windows-portable:
+    name: Build complete ATLAS Windows package
+    runs-on: windows-latest
+    timeout-minutes: 120
     steps:
       - name: Check out ATLAS
         uses: actions/checkout@v4
@@ -27,50 +27,131 @@ jobs:
           node-version-file: .nvmrc
 
       - name: Enable Yarn Classic
+        shell: pwsh
         run: |
           corepack enable
           corepack prepare yarn@1.22.22 --activate
+          node --version
           yarn --version
 
-      - name: Check changed server files parse
+      - name: Validate changed backend source
+        shell: pwsh
         run: |
           node --check server/utils/boot/index.js
-          node --check server/utils/boot/MetaGenerator.js
+          node --check collector/index.js
 
       - name: Install frontend dependencies
         working-directory: frontend
+        shell: pwsh
         run: yarn install --non-interactive --network-timeout 100000
 
-      - name: Lint changed directory components
+      - name: Build production frontend
         working-directory: frontend
-        run: |
-          yarn eslint \
-            src/components/Modals/ManageWorkspace/Documents/Directory/FolderRow/index.jsx \
-            src/components/Modals/ManageWorkspace/Documents/Directory/MobileDirectory/MobileFolderRow/index.jsx \
-            src/components/Modals/ManageWorkspace/Documents/Directory/MobileDirectory/index.jsx
-
-      - name: Build production frontend for same-origin API
-        working-directory: frontend
+        shell: pwsh
         env:
           VITE_API_BASE: /api
         run: yarn build
 
-      - name: Verify production bundle
-        run: |
-          test -s frontend/dist/_index.html
-          test -s frontend/dist/index.js
-          test -s frontend/dist/index.css
+      - name: Install server production dependencies
+        working-directory: server
+        shell: pwsh
+        run: yarn install --production --frozen-lockfile --non-interactive --network-timeout 100000
 
-      - name: Assemble browser UI bundle
-        run: |
-          mkdir -p server/public
-          cp -a frontend/dist/. server/public/
-          zip -qr ATLAS-LAN-Web-Build.zip server/public LAN_ACCESS.md
+      - name: Generate Prisma client
+        working-directory: server
+        shell: pwsh
+        run: node .\node_modules\prisma\build\index.js generate --schema=.`"prisma\schema.prisma`"
 
-      - name: Upload browser UI build
+      - name: Install collector production dependencies and bundled Chromium
+        working-directory: collector
+        shell: pwsh
+        env:
+          PUPPETEER_CACHE_DIR: ${{ github.workspace }}\_atlas_build\puppeteer-cache
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:PUPPETEER_CACHE_DIR | Out-Null
+          yarn install --production --frozen-lockfile --non-interactive --network-timeout 100000
+          if (-not (Test-Path $env:PUPPETEER_CACHE_DIR)) {
+            throw "Puppeteer browser cache was not created."
+          }
+
+      - name: Assemble complete portable ATLAS package
+        shell: pwsh
+        env:
+          PUPPETEER_CACHE_DIR: ${{ github.workspace }}\_atlas_build\puppeteer-cache
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $PWD "_atlas_build\ATLAS"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+
+          Copy-Item -Path "server" -Destination $out -Recurse -Force
+          Copy-Item -Path "collector" -Destination $out -Recurse -Force
+
+          $publicDir = Join-Path $out "server\public"
+          if (Test-Path $publicDir) { Remove-Item $publicDir -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $publicDir | Out-Null
+          Copy-Item -Path "frontend\dist\*" -Destination $publicDir -Recurse -Force
+
+          $runtimeDir = Join-Path $out "runtime"
+          New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
+          $nodeExe = (Get-Command node).Source
+          Copy-Item -Path $nodeExe -Destination (Join-Path $runtimeDir "node.exe") -Force
+
+          Copy-Item -Path "scripts\windows" -Destination (Join-Path $out "scripts") -Recurse -Force
+          Copy-Item -Path "Start-ATLAS.bat","Stop-ATLAS.bat","LAN_ACCESS.md" -Destination $out -Force
+          Copy-Item -Path $env:PUPPETEER_CACHE_DIR -Destination (Join-Path $out "puppeteer-cache") -Recurse -Force
+
+          @'
+          ATLAS - Windows portable LAN build
+
+          1. Extract this folder to a location you own (for example, Documents\ATLAS).
+          2. Double-click Start-ATLAS.bat.
+          3. Approve the one-time Windows Firewall prompt. It creates a Private-network-only
+             rule scoped to the local subnet; it does not open ATLAS to Public networks.
+          4. The window prints the phone URL(s). Open one in Chrome on a phone connected
+             to the same Wi-Fi, then sign in with your ATLAS account.
+
+          Stop-ATLAS.bat stops the server and collector.
+          Node.js is bundled; no separate Node or Yarn installation is required.
+          Existing server/.env and server/storage files are preserved when this package
+          is extracted over an existing ATLAS folder.
+          Microphone access from a phone browser over LAN requires HTTPS and a trusted
+          certificate. Text chat and audio playback work over local HTTP.
+          '@ | Set-Content -Path (Join-Path $out "README-WINDOWS.txt") -Encoding UTF8
+
+          $archive = Join-Path $PWD "ATLAS-Windows-LAN-Full-Build.zip"
+          if (Test-Path $archive) { Remove-Item $archive -Force }
+          $sevenZip = "C:\Program Files\7-Zip\7z.exe"
+          if (Test-Path $sevenZip) {
+            & $sevenZip a -tzip -mx=3 $archive (Join-Path $out "*")
+            if ($LASTEXITCODE -ne 0) { throw "7-Zip packaging failed." }
+          } else {
+            Compress-Archive -Path (Join-Path $out "*") -DestinationPath $archive -CompressionLevel Fastest
+          }
+
+          $hash = (Get-FileHash -Path $archive -Algorithm SHA256).Hash
+          "SHA256  $hash" | Set-Content -Path "$archive.sha256" -Encoding ASCII
+          Write-Host "Full ATLAS package created: $archive"
+          Write-Host "Package size: $((Get-Item $archive).Length) bytes"
+          Write-Host "SHA256: $hash"
+
+      - name: Validate complete package
+        shell: pwsh
+        run: |
+          if ((Get-Item "ATLAS-Windows-LAN-Full-Build.zip").Length -lt 100000000) {
+            throw "The package is unexpectedly small; server and collector dependencies may be missing."
+          }
+          tar -tf "ATLAS-Windows-LAN-Full-Build.zip" | Select-String -Pattern "server/index.js","collector/index.js","server/public/index.html","runtime/node.exe","Start-ATLAS.bat","scripts/Start-ATLAS.ps1" | ForEach-Object { Write-Host $_ }
+          $listing = tar -tf "ATLAS-Windows-LAN-Full-Build.zip" | Out-String
+          foreach ($required in @("server/index.js","collector/index.js","runtime/node.exe","Start-ATLAS.bat")) {
+            if ($listing -notmatch [regex]::Escape($required)) { throw "Missing package component: $required" }
+          }
+
+      - name: Upload complete ATLAS build
         uses: actions/upload-artifact@v4
         with:
-          name: ATLAS-LAN-Web-Build-${{ github.sha }}
-          path: ATLAS-LAN-Web-Build.zip
+          name: ATLAS-Windows-LAN-Full-Build-${{ github.sha }}
+          path: |
+            ATLAS-Windows-LAN-Full-Build.zip
+            ATLAS-Windows-LAN-Full-Build.zip.sha256
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
