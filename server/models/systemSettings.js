@@ -549,7 +549,7 @@ const SystemSettings = {
       // TTS/STT  Selection Settings & Configs
       // - Currently the only 3rd party is OpenAI or the native browser-built in
       // --------------------------------------------------------
-      TextToSpeechProvider: process.env.TTS_PROVIDER || "piper_local",
+      TextToSpeechProvider: process.env.TTS_PROVIDER || "kokoro",
       TTSOpenAIKey: !!process.env.TTS_OPEN_AI_KEY,
       TTSOpenAIVoiceModel: process.env.TTS_OPEN_AI_VOICE_MODEL,
 
@@ -566,7 +566,8 @@ const SystemSettings = {
         process.env.TTS_OPEN_AI_COMPATIBLE_VOICE_MODEL,
       TTSOpenAICompatibleEndpoint: process.env.TTS_OPEN_AI_COMPATIBLE_ENDPOINT,
       // Kokoro TTS
-      TTSKokoroEndpoint: process.env.TTS_KOKORO_ENDPOINT,
+      TTSKokoroEndpoint:
+        process.env.TTS_KOKORO_ENDPOINT || "http://127.0.0.1:8880/v1",
       TTSKokoroKey: !!process.env.TTS_KOKORO_KEY,
       TTSKokoroVoiceModel: process.env.TTS_KOKORO_VOICE_MODEL || "am_puck",
 
