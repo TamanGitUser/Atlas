@@ -439,8 +439,18 @@ const Workspace = {
    * @returns {Promise<{url: string}|{stream: ReadableStream, sampleRate: number}|null>}
    * an object URL for a finished file, or a stream of raw PCM while it is generated
    */
-  ttsMessage: async function (slug, chatId, signal = null, { brief = false } = {}) {
-    const query = brief ? "?mode=brief" : "";
+  ttsMessage: async function (
+    slug,
+    chatId,
+    signal = null,
+    { readoutMode = "full", brief = false } = {}
+  ) {
+    const requestedMode = ["brief", "first_sentence", "full"].includes(readoutMode)
+      ? readoutMode
+      : brief
+        ? "brief"
+        : "full";
+    const query = requestedMode === "full" ? "" : `?mode=${encodeURIComponent(requestedMode)}`;
     return await fetch(`${API_BASE}/workspace/${slug}/tts/${chatId}${query}`, {
       method: "GET",
       cache: "no-cache",
