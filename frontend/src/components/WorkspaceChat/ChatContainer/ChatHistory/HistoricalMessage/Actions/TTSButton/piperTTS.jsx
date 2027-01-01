@@ -170,13 +170,13 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
       player.addEventListener("pause", onPause);
 
       const playChat = (event) => {
-        if (String(event?.detail?.chatId) === String(chatId))
-          const readoutMode = ["brief", "first_sentence", "full"].includes(event?.detail?.readoutMode)
-            ? event.detail.readoutMode
-            : event?.detail?.brief
-              ? "brief"
-              : "full";
-          currentSpeakRef.current?.({ readoutMode });
+        if (String(event?.detail?.chatId) !== String(chatId)) return;
+        const readoutMode = ["brief", "first_sentence", "full"].includes(event?.detail?.readoutMode)
+          ? event.detail.readoutMode
+          : event?.detail?.brief
+            ? "brief"
+            : "full";
+        currentSpeakRef.current?.({ readoutMode });
       };
       const interrupt = () => stopAndReset(true);
       window.addEventListener("atlas:tts-play-chat", playChat);
