@@ -9,6 +9,8 @@ $ProgressPreference = "SilentlyContinue"
 $FastApiCommit = "1f1f67f5e61cae42f90a90651779d773defe88ac"
 $FastApiZip = "https://github.com/remsky/Kokoro-FastAPI/archive/$FastApiCommit.zip"
 $UvZip = "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
+$ExpectedModelHash = "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4"
+$ExpectedConfigHash = "5abb01e2403b072bf03d04fde160443e209d7a0dad49a423be15196b9b43c17f"
 
 $VoicePacks = @(
   @{ Name = "am_puck"; Commit = "f0f6f4d4f58a8407a05bae4974d8491c3a2a2637"; Sha256 = "dd1d8973f4ce4b7d8ae407c77a435f485dabc052081b80ea75c4f30b84f36223" },
@@ -110,6 +112,19 @@ try {
         $env:PHONEMIZER_ESPEAK_LIBRARY = $EspeakLibrary
       }
 
+      $ModelDirectory = Join-Path $InstallDir "api\src\models\v1_0"
+      New-Item -ItemType Directory -Path $ModelDirectory -Force | Out-Null
+      $ModelFile = Join-Path $ModelDirectory "kokoro-v1_0.pth"
+      $ModelConfig = Join-Path $ModelDirectory "config.json"
+      if ((Test-Path $ModelFile) -and (Get-FileHash -LiteralPath $ModelFile -Algorithm SHA256).Hash.ToLowerInvariant() -ne $ExpectedModelHash) {
+        Remove-Item -LiteralPath $ModelFile -Force
+        Write-Step "Removed a Kokoro model file that failed hash verification; it will be downloaded again."
+      }
+      if ((Test-Path $ModelConfig) -and (Get-FileHash -LiteralPath $ModelConfig -Algorithm SHA256).Hash.ToLowerInvariant() -ne $ExpectedConfigHash) {
+        Remove-Item -LiteralPath $ModelConfig -Force
+        Write-Step "Removed a Kokoro config file that failed hash verification; it will be downloaded again."
+      }
+
       Write-Step "Downloading the pinned Kokoro base model with the upstream SHA-256-checked downloader..."
       $DownloadModelCommand = "from runpy import run_path; run_path('docker/scripts/download_model.py')['download_model']('api/src/models/v1_0')"
       Invoke-Checked $UvPath @("run", "--no-sync", "python", "-c", $DownloadModelCommand) "The Kokoro base model download or its integrity check failed."
@@ -124,14 +139,10 @@ try {
       Pop-Location
     }
 
-    $ModelFile = Join-Path $InstallDir "api\src\models\v1_0\kokoro-v1_0.pth"
-    $ModelConfig = Join-Path $InstallDir "api\src\models\v1_0\config.json"
     $VoiceDirectory = Join-Path $InstallDir "api\src\voices\v1_0"
     if (-not (Test-Path $ModelFile) -or -not (Test-Path $ModelConfig)) {
       throw "Kokoro base model files are missing after installation."
     }
-    $ExpectedModelHash = "496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4"
-    $ExpectedConfigHash = "5abb01e2403b072bf03d04fde160443e209d7a0dad49a423be15196b9b43c17f"
     $ActualModelHash = (Get-FileHash -LiteralPath $ModelFile -Algorithm SHA256).Hash.ToLowerInvariant()
     $ActualConfigHash = (Get-FileHash -LiteralPath $ModelConfig -Algorithm SHA256).Hash.ToLowerInvariant()
     if ($ActualModelHash -ne $ExpectedModelHash -or $ActualConfigHash -ne $ExpectedConfigHash) {
