@@ -1,6 +1,6 @@
 {
   "name": "atlas-desktop",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "private": true,
   "description": "Atlas local-first AI workspace for Windows",
   "main": "main.cjs",
@@ -87,6 +87,10 @@
           "**/*",
           "!**/.cache/**"
         ]
+      },
+      {
+        "from": "scripts/install-kokoro.ps1",
+        "to": "scripts/install-kokoro.ps1"
       }
     ],
     "win": {
