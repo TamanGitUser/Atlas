@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import System from "@/models/system";
+import Appearance from "@/models/appearance";
 import showToast from "@/utils/toast";
 import LLMItem from "@/components/LLMSelection/LLMItem";
 import CTAButton from "@/components/lib/CTAButton";
 import OpenAiLogo from "@/media/llmprovider/openai.png";
 import AtlasLogo from "@/media/logo/atlas-mountain.webp";
 import ElevenLabsIcon from "@/media/ttsproviders/elevenlabs.png";
-import PiperTTSIcon from "@/media/ttsproviders/piper.png";
 import GenericOpenAiLogo from "@/media/ttsproviders/generic-openai.png";
 import KokoroIcon from "@/media/ttsproviders/kokoro.png";
 
@@ -21,6 +21,13 @@ import ProviderSearchMenu from "@/components/lib/ProviderSearchMenu";
 
 const PROVIDERS = [
   {
+    name: "Atlas Voice — Local Neural TTS",
+    value: "piper_local",
+    logo: AtlasLogo,
+    options: (settings) => <PiperTTSOptions settings={settings} />,
+    description: "Atlas's built-in local voice model. Runs on your PC, does not need Gemini or an API key, and is cached in browser storage after its first download.",
+  },
+  {
     name: "System native",
     value: "native",
     logo: AtlasLogo,
@@ -28,11 +35,11 @@ const PROVIDERS = [
     description: "Uses your browser's built in TTS service if supported.",
   },
   {
-    name: "Gemini TTS",
+    name: "Gemini 3.8 Flash-Lite",
     value: "gemini",
     logo: AtlasLogo,
     options: (settings) => <GeminiTTSOptions settings={settings} />,
-    description: "Google Gemini 3.8 streaming TTS with prebuilt and Extended Voice Library voices.",
+    description: "High-quality, low-latency streaming speech. Requires a Google Cloud project with billing enabled and credentials. Browser speech is used as a fallback.",
   },
   {
     name: "OpenAI",
@@ -47,13 +54,6 @@ const PROVIDERS = [
     logo: ElevenLabsIcon,
     options: (settings) => <ElevenLabsTTSOptions settings={settings} />,
     description: "Use ElevenLabs's text to speech voices and technology.",
-  },
-  {
-    name: "PiperTTS",
-    value: "piper_local",
-    logo: PiperTTSIcon,
-    options: (settings) => <PiperTTSOptions settings={settings} />,
-    description: "Run TTS models locally in your browser privately.",
   },
   {
     name: "Kokoro",
@@ -77,7 +77,10 @@ export default function TextToSpeechProvider({ settings }) {
   const [saving, setSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(
-    settings?.TextToSpeechProvider || "native"
+    settings?.TextToSpeechProvider || "kokoro"
+  );
+  const [handsFreeReadoutMode, setHandsFreeReadoutMode] = useState(
+    Appearance.get("handsFreeTtsReadoutMode") || "full"
   );
 
   const handleSubmit = async (e) => {
@@ -94,6 +97,7 @@ export default function TextToSpeechProvider({ settings }) {
       showToast(`Failed to save preferences: ${error}`, "error");
     } else {
       showToast("Text-to-speech preferences saved successfully.", "success");
+      window.dispatchEvent(new Event("atlas:tts-settings-updated"));
     }
     setSaving(false);
     setHasChanges(!!error);
@@ -118,10 +122,7 @@ export default function TextToSpeechProvider({ settings }) {
             </p>
           </div>
           <p className="text-xs leading-[18px] font-base text-white text-opacity-60">
-            Here you can specify what kind of text-to-speech providers you would
-            want to use in your AnythingLLM experience. By default, we use the
-            browser's built in support for these services, but you may want to
-            use others.
+            Choose the speech engine Atlas uses independently of the AI model that generates each response. Kokoro is the local default; cloud speech providers remain optional.
           </p>
         </div>
         <div className="w-full justify-end flex">
@@ -160,6 +161,27 @@ export default function TextToSpeechProvider({ settings }) {
             PROVIDERS.find(
               (provider) => provider.value === selectedProvider
             )?.options(settings)}
+        </div>
+        <div className="mt-8 pt-6 border-t border-white/10 flex flex-col gap-y-2 max-w-3xl">
+          <p className="text-base font-bold text-white">Hands-free response readout</p>
+          <p className="text-xs leading-[18px] text-white/60">
+            Choose how much of each assistant response Atlas speaks automatically during a hands-free conversation. The regular Speak Message button always reads the complete message.
+          </p>
+          <select
+            value={handsFreeReadoutMode}
+            onChange={(event) => {
+              const mode = event.target.value;
+              setHandsFreeReadoutMode(mode);
+              Appearance.set("handsFreeTtsReadoutMode", mode);
+            }}
+            className="border-none bg-theme-settings-input-bg text-white text-sm rounded-lg outline-none w-full sm:w-80 p-2.5"
+            aria-label="Hands-free response readout length"
+          >
+            <option value="brief">Brief preview (up to 360 characters)</option>
+            <option value="first_sentence">First sentence (complete)</option>
+            <option value="full">Full response (default)</option>
+          </select>
+          <p className="text-xs text-white/50">Saved on this device automatically. Full response is selected by default.</p>
         </div>
       </div>
     </form>

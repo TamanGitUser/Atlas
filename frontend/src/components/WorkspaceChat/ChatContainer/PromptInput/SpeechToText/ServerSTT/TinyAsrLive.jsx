@@ -3,6 +3,7 @@ import { Headphones } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
 import { ASSISTANT_MESSAGE_COMPLETE_EVENT } from "@/components/contexts/TTSProvider";
 import Appearance from "@/models/appearance";
+import { getHandsFreeTtsReadoutMode } from "@/utils/chat/handsFreeTtsReadout";
 import System from "@/models/system";
 import showToast from "@/utils/toast";
 import MicButton from "../MicButton";
@@ -101,6 +102,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
   const [handsFree, setHandsFree] = useState(sharedHandsFree);
   const sessionRef = useRef(null);
   const handsFreeRef = useRef(sharedHandsFree);
+  const ttsSpeakingRef = useRef(false);
 
   const releaseAudio = useCallback((session) => {
     if (!session) return;
@@ -113,6 +115,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     session.mediaStream?.getTracks().forEach((track) => track.stop());
     setStream(null);
     setAudioLevel(0);
+    ttsSpeakingRef.current = false;
     setTtsSpeaking(false);
     setSessionReady(false);
   }, []);
@@ -130,13 +133,26 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
   const onSpeechDetected = useCallback(() => {
     const session = sessionRef.current;
-    if (!session || session.ending || session.ttsSpeaking) return;
-    // Do not treat the assistant's own speaker output or desktop playback as
-    // a user interruption. Hands-free listens again after TTS has ended.
+    if (!session || session.ending) return;
+
+    // Barge-in: sustained speech on the physical microphone interrupts current
+    // playback, then the same live capture session continues transcribing.
+    const interruptedPlayback = session.ttsSpeaking;
+    if (interruptedPlayback) {
+      window.dispatchEvent(new CustomEvent("atlas:tts-interrupt"));
+      session.ttsSpeaking = false;
+      session.ttsStarted = false;
+      setTtsSpeaking(false);
+    }
+
     session.userSpoke = true;
     session.speechDetected = true;
-    // Retain a brief pre-roll so VAD confirmation does not clip the first word.
-    const bufferedAudio = session.preRoll.splice(0);
+    // During playback keep only a short pre-roll to avoid sending the tail of
+    // the assistant's speaker output as part of the user's first words.
+    const keepFrames = interruptedPlayback ? 3 : PRE_ROLL_FRAMES;
+    const bufferedAudio = session.preRoll.splice(
+      Math.max(0, session.preRoll.length - keepFrames)
+    );
     for (const pcm of bufferedAudio) {
       if (session.socket.readyState === WebSocket.OPEN) {
         session.socket.send(pcm.buffer);
@@ -153,12 +169,15 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     onSilence,
     onSpeech: onSpeechDetected,
     silenceMs: SILENCE_INTERVAL,
-    speechThreshold: handsFree ? 0.018 : 0.008,
-    paused: ttsSpeaking || !sessionReady,
+    // While the assistant is speaking, require a longer and stronger voice
+    // onset to reduce false barge-ins from acoustic echo.
+    speechThreshold: ttsSpeaking ? 0.03 : handsFree ? 0.018 : 0.008,
+    speechFramesRequired: ttsSpeaking ? 8 : 3,
+    paused: !sessionReady,
     onLevel: setAudioLevel,
   });
 
-  const startListening = useCallback(async (duringTts = false) => {
+  const startListening = useCallback(async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
       showToast(t("chat_window.stt_unsupported"), "error");
       return;
@@ -167,12 +186,14 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
     let mediaStream = null;
     try {
-      let context = sharedAudioContext;
+      let context = sharedAudioContext || window.__atlasAudioContext;
       if (!context || context.state === "closed") {
         context = new AudioContext();
-        sharedAudioContext = context;
       }
+      sharedAudioContext = context;
       await context.resume();
+      // Reuse the user-activated microphone context for streamed TTS playback.
+      window.__atlasAudioContext = context;
       mediaStream = await getMicrophoneStream();
       const socket = System.liveTranscriptionSocket();
       const session = {
@@ -185,7 +206,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
         ending: false,
         ready: false,
         final: false,
-        ttsSpeaking: duringTts,
+        ttsSpeaking: ttsSpeakingRef.current,
         ttsStarted: false,
         userSpoke: false,
         speechDetected: false,
@@ -195,7 +216,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
       };
       sessionRef.current = session;
       setStream(mediaStream);
-      setTtsSpeaking(duringTts);
+      setTtsSpeaking(ttsSpeakingRef.current);
       setSessionReady(false);
       setListening(true);
       setProcessing(false);
@@ -231,7 +252,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
             gain.gain.value = 0;
             processor.onaudioprocess = (audioEvent) => {
               audioEvent.outputBuffer.getChannelData(0).fill(0);
-              if (session.ending || session.ttsSpeaking || socket.readyState !== WebSocket.OPEN) return;
+              if (session.ending || socket.readyState !== WebSocket.OPEN) return;
               const input = audioEvent.inputBuffer.getChannelData(0);
               const pcm = toPcm16(downsample(input, context.sampleRate));
               if (!pcm.length) return;
@@ -266,7 +287,12 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
             session.final = true;
             sendCommand({ writeMode: "speech-end" });
             if (session.hasTranscript && session.autoSubmitOnEnd)
-              setTimeout(() => sendCommand({ text: "", autoSubmit: true, writeMode: "append" }), 0);
+              setTimeout(() => sendCommand({
+                text: "",
+                autoSubmit: true,
+                voiceMode: Boolean(handsFreeRef.current),
+                writeMode: "append",
+              }), 0);
             releaseAudio(session);
             sessionRef.current = null;
             setListening(false);
@@ -274,7 +300,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
             socket.close();
             if (handsFreeRef.current && !session.hasTranscript) {
               setTimeout(() => {
-                if (handsFreeRef.current && !sessionRef.current) startListening(false);
+                if (handsFreeRef.current && !sessionRef.current) startListening();
               }, 500);
             }
           }
@@ -317,6 +343,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
     handsFreeRef.current = enabled;
     setHandsFree(enabled);
     sharedHandsFree = enabled;
+    window.__atlasHandsFreeVoiceActive = enabled;
     window.dispatchEvent(new CustomEvent("atlas:tts-interrupt"));
     if (enabled) {
       if (sessionRef.current) {
@@ -334,6 +361,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
   useEffect(() => {
     const onTtsStarted = () => {
+      ttsSpeakingRef.current = true;
       setTtsSpeaking(true);
       if (sessionRef.current) {
         sessionRef.current.ttsSpeaking = true;
@@ -343,6 +371,7 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
       }
     };
     const onTtsEnded = () => {
+      ttsSpeakingRef.current = false;
       setTtsSpeaking(false);
       if (sessionRef.current) {
         sessionRef.current.ttsSpeaking = false;
@@ -353,37 +382,41 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
       if (!handsFreeRef.current) return;
       const chatId = String(event?.detail?.chatId || "").replace(/["\\]/g, "");
       if (!chatId) return;
-      startListening(true).then(() => {
-        const autoPlayEnabled = Boolean(Appearance.get("autoPlayAssistantTtsResponse"));
-        let attempts = 0;
-        const playResponse = () => {
-          if (!handsFreeRef.current) return;
-          const button = document.querySelector('[data-auto-play-chat-id="' + chatId + '"]');
-          if (button) {
-            const alreadyPlaying = button.dataset.ttsLoading === "true" || button.dataset.ttsSpeaking === "true";
-            if (!autoPlayEnabled && !alreadyPlaying) button.click();
-            if (autoPlayEnabled && !alreadyPlaying && sessionRef.current) {
-              sessionRef.current.ttsSpeaking = false;
-              setTtsSpeaking(false);
-            }
-            setTimeout(() => {
-              const session = sessionRef.current;
-              const activeButton = document.querySelector('[data-auto-play-chat-id="' + chatId + '"]');
-              if (session && session.ttsSpeaking && !session.ttsStarted && activeButton?.dataset.ttsLoading !== "true" && activeButton?.dataset.ttsSpeaking !== "true") {
-                session.ttsSpeaking = false;
-                setTtsSpeaking(false);
-              }
-            }, 10000);
-            return;
-          }
-          if (++attempts < 6) setTimeout(playResponse, 350);
-          else if (sessionRef.current) {
-            sessionRef.current.ttsSpeaking = false;
-            setTtsSpeaking(false);
-          }
-        };
-        setTimeout(playResponse, autoPlayEnabled ? 900 : 1100);
+
+      // Keep the microphone armed while audio is prepared. The selected
+      // readout mode determines how much of the assistant response is spoken.
+      startListening().catch((error) => {
+        console.warn("Could not re-arm the hands-free microphone:", error);
       });
+
+      let attempts = 0;
+      const playResponse = () => {
+        if (!handsFreeRef.current) return;
+        const button = document.querySelector(
+          '[data-auto-play-chat-id="' + chatId + '"]'
+        );
+        if (button) {
+          const alreadyPlaying =
+            button.dataset.ttsLoading === "true" ||
+            button.dataset.ttsSpeaking === "true";
+          if (!alreadyPlaying) {
+            window.dispatchEvent(
+              new CustomEvent("atlas:tts-play-chat", {
+                detail: { chatId, readoutMode: getHandsFreeTtsReadoutMode() },
+              })
+            );
+          }
+          return;
+        }
+        if (++attempts < 24) {
+          setTimeout(playResponse, 250);
+        } else if (sessionRef.current) {
+          sessionRef.current.ttsSpeaking = false;
+          sessionRef.current.ttsStarted = false;
+          setTtsSpeaking(false);
+        }
+      };
+      setTimeout(playResponse, 350);
     };
     window.addEventListener("atlas:tts-started", onTtsStarted);
     window.addEventListener("atlas:tts-ended", onTtsEnded);
@@ -397,6 +430,8 @@ export default function TinyAsrLiveSTT({ sendCommand }) {
 
   useEffect(() => () => {
     handsFreeRef.current = false;
+    sharedHandsFree = false;
+    window.__atlasHandsFreeVoiceActive = false;
     const session = sessionRef.current;
     if (session) {
       session.ending = true;

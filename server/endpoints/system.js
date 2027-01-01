@@ -658,6 +658,61 @@ function systemEndpoints(app) {
   );
 
   app.get(
+    "/system/local-gemini-tts-config",
+    [validatedRequest, flexUserRoleValid([ROLES.admin])],
+    async (_request, response) => {
+      try {
+        // Credential file paths are host-local configuration and are returned
+        // only to a single-user instance or a multi-user administrator.
+        return response.status(200).json({
+          credentialsPath: process.env.TTS_GEMINI_CREDENTIALS_PATH || "",
+        });
+      } catch (error) {
+        console.error("Failed to read Gemini TTS configuration:", error);
+        return response.sendStatus(500).end();
+      }
+    }
+  );
+
+  app.post(
+    "/system/install-piper-voices",
+    [validatedRequest, flexUserRoleValid([ROLES.admin])],
+    async (_request, response) => {
+      try {
+        const { PiperHubTTS } = require("../utils/TextToSpeech/piperHub");
+        const voices = await PiperHubTTS.installAllVoices();
+        return response.status(200).json({ success: true, voices });
+      } catch (error) {
+        console.error("Failed to install local Piper voices:", error);
+        return response.status(500).json({
+          success: false,
+          error: error.message || "Could not install the local Piper voices.",
+        });
+      }
+    }
+  );
+
+  app.get(
+    "/system/piper-tts-preview",
+    [validatedRequest, flexUserRoleValid([ROLES.admin])],
+    async (request, response) => {
+      try {
+        const { PiperHubTTS } = require("../utils/TextToSpeech/piperHub");
+        const voice = String(request.query?.voice || "");
+        const audio = await PiperHubTTS.preview(voice);
+        response.setHeader("Content-Type", "audio/wav");
+        response.setHeader("Cache-Control", "no-store");
+        return response.status(200).send(audio);
+      } catch (error) {
+        console.error("Failed to preview local Piper voice:", error);
+        return response.status(500).json({
+          error: error.message || "Could not generate the local Piper voice preview.",
+        });
+      }
+    }
+  );
+
+  app.get(
     "/system/local-tinyasr-config",
     [validatedRequest, flexUserRoleValid([ROLES.admin])],
     async (_request, response) => {

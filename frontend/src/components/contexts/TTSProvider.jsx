@@ -19,17 +19,30 @@ const TTSProviderContext = createContext();
  */
 export function TTSProvider({ children }) {
   const [settings, setSettings] = useState({});
-  const [provider, setProvider] = useState("native");
+  const [provider, setProvider] = useState("kokoro");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     async function getSettings() {
-      const _settings = await System.keys();
-      setProvider(_settings?.TextToSpeechProvider ?? "native");
-      setSettings(_settings);
-      setLoading(false);
+      try {
+        const _settings = await System.keys();
+        if (!active) return;
+        setProvider(_settings?.TextToSpeechProvider ?? "kokoro");
+        setSettings(_settings);
+      } catch (error) {
+        console.error("Could not refresh Atlas speech settings:", error);
+      } finally {
+        if (active) setLoading(false);
+      }
     }
+    const refreshSettings = () => getSettings();
     getSettings();
+    window.addEventListener("atlas:tts-settings-updated", refreshSettings);
+    return () => {
+      active = false;
+      window.removeEventListener("atlas:tts-settings-updated", refreshSettings);
+    };
   }, []);
 
   return (
@@ -86,6 +99,9 @@ export function useWatchForAutoPlayAssistantTTSResponse() {
   );
 
   function handleAutoPlayTTSEvent(event) {
+    // Hands-free owns its own brief-readout playback and must not race the
+    // general per-message auto-play preference.
+    if (window.__atlasHandsFreeVoiceActive) return;
     let autoPlayAttempts = 0;
     const { chatId } = event.detail;
 

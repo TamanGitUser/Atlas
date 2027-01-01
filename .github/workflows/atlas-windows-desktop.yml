@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: atlas-desktop-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: atlas-desktop-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -56,6 +56,47 @@ jobs:
           New-Item -ItemType Directory -Force server/bin | Out-Null
           Copy-Item "$env:CARGO_TARGET_DIR/release/atlas-tinyasr.exe" server/bin/atlas-tinyasr.exe -Force
           Remove-Item server/tinyasr-vendor -Recurse -Force
+
+      - name: Prepare offline eSpeak NG runtime for Piper
+        shell: pwsh
+        run: |
+          $msi = Join-Path $env:RUNNER_TEMP "espeak-ng-1.52.0.msi"
+          $extract = Join-Path $env:RUNNER_TEMP "espeak-ng-admin"
+          $sourceZip = Join-Path $env:RUNNER_TEMP "espeak-ng-source-1.52.0.zip"
+          $destination = Join-Path $PWD "server/bin/espeak-ng-runtime"
+          New-Item -ItemType Directory -Force $extract, $destination, "desktop/runtime" | Out-Null
+
+          Invoke-WebRequest -Uri "https://github.com/espeak-ng/espeak-ng/releases/download/1.52.0/espeak-ng.msi" -OutFile $msi
+          $expected = "7F673C709EA5DD579D3B5EBB98688CC575328A6AB7438D2BC405B88CEDAEAFB9"
+          $actual = (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash.ToUpperInvariant()
+          if ($actual -ne $expected) { throw "eSpeak NG MSI SHA-256 verification failed." }
+
+          $process = Start-Process -FilePath "msiexec.exe" -ArgumentList @(
+            "/a", "`"$msi`"", "/qn", "TARGETDIR=`"$extract`""
+          ) -Wait -PassThru
+          if ($process.ExitCode -notin @(0, 3010)) {
+            throw "Could not extract the verified eSpeak NG MSI (exit code $($process.ExitCode))."
+          }
+
+          $exe = Get-ChildItem -Path $extract -Filter "espeak-ng.exe" -File -Recurse | Select-Object -First 1
+          $data = Get-ChildItem -Path $extract -Directory -Recurse | Where-Object { $_.Name -eq "espeak-ng-data" } | Select-Object -First 1
+          if (-not $exe -or -not $data) {
+            throw "The eSpeak NG package did not contain both espeak-ng.exe and espeak-ng-data."
+          }
+
+          Copy-Item -LiteralPath $exe.FullName -Destination (Join-Path $destination "espeak-ng.exe") -Force
+          Get-ChildItem -Path $exe.DirectoryName -Filter "*.dll" -File -ErrorAction SilentlyContinue |
+            Copy-Item -Destination $destination -Force
+          Copy-Item -LiteralPath $data.FullName -Destination (Join-Path $destination "espeak-ng-data") -Recurse -Force
+
+          # Ship the matching upstream source archive with the installer to satisfy
+          # the GPL source-availability requirement for the bundled CLI runtime.
+          Invoke-WebRequest -Uri "https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.zip" -OutFile $sourceZip
+          Copy-Item -LiteralPath $sourceZip -Destination "desktop/runtime/espeak-ng-source-1.52.0.zip" -Force
+
+          $env:ESPEAK_DATA_PATH = Join-Path $destination "espeak-ng-data"
+          & (Join-Path $destination "espeak-ng.exe") -q -v fa "سلام از اطلس"
+          if ($LASTEXITCODE -ne 0) { throw "The bundled eSpeak NG Persian phonemizer did not pass its smoke test." }
 
       - name: Install and build frontend
         working-directory: frontend
@@ -142,14 +183,44 @@ jobs:
         working-directory: desktop
         run: npm install --no-audit --no-fund
 
+      - name: Check local PiperHub TTS JavaScript syntax
+        run: |
+          node --check server/utils/TextToSpeech/piperHub/index.js
+          node --check server/utils/TextToSpeech/index.js
+          node --check server/endpoints/system.js
+          node --check server/utils/helpers/updateENV.js
+
       - name: Check desktop JavaScript syntax
         run: |
           node --check desktop/main.cjs
           node --check desktop/preload.cjs
 
+      - name: Check Kokoro installer PowerShell syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "desktop/scripts/install-kokoro.ps1"),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            throw "The local Kokoro installer script contains PowerShell syntax errors."
+          }
+
       - name: Build NSIS installer
         working-directory: desktop
         run: npm run dist:win
+
+      - name: Verify packaged Kokoro setup script
+        shell: pwsh
+        run: |
+          $kokoroInstaller = Join-Path $PWD "desktop/release/win-unpacked/resources/scripts/install-kokoro.ps1"
+          if (-not (Test-Path $kokoroInstaller)) {
+            throw "The Kokoro setup script was not packaged with the Windows application."
+          }
 
       - name: Smoke-test packaged SQLite migrations
         shell: pwsh

@@ -1,8 +1,8 @@
 const { GoogleAuth } = require("google-auth-library");
 const { pcmToWav } = require("../audioFormat");
 const SAMPLE_RATE = 24000;
-const DEFAULT_MODEL = "gemini-3.8-flash-tts";
-const DEFAULT_VOICE = "Alnilam";
+const DEFAULT_MODEL = "gemini-3.8-flash-lite-tts";
+const DEFAULT_VOICE = "Achird";
 const SCOPES = ["https://www.googleapis.com/auth/cloud-platform"];
 let cachedAuth = null;
 let cachedAuthKey = "";
@@ -10,7 +10,10 @@ let cachedAuthKey = "";
 class GeminiTTS {
   constructor() {
     this.projectId = process.env.TTS_GEMINI_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT;
-    this.location = ["global", "us", "eu"].includes(String(process.env.TTS_GEMINI_LOCATION || "global").toLowerCase()) ? String(process.env.TTS_GEMINI_LOCATION || "global").toLowerCase() : "global";
+    const requestedLocation = String(process.env.TTS_GEMINI_LOCATION || "eu").toLowerCase();
+    this.location = ["global", "us", "eu"].includes(requestedLocation)
+      ? requestedLocation
+      : "eu";
     this.model = process.env.TTS_GEMINI_MODEL || DEFAULT_MODEL;
     this.voice = process.env.TTS_GEMINI_VOICE_MODEL || DEFAULT_VOICE;
     this.credentialsPath = process.env.TTS_GEMINI_CREDENTIALS_PATH || undefined;
@@ -37,7 +40,21 @@ class GeminiTTS {
     if (!textInput || !textInput.trim()) throw new Error("There is no text to speak.");
     const token = await this.accessToken();
     const url = this.apiHost() + "/v1/projects/" + encodeURIComponent(this.projectId) + "/locations/" + this.location + "/publishers/google/models/" + encodeURIComponent(this.model) + ":streamGenerateContent?alt=sse";
-    const response = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, signal, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: textInput }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice: this.voice } } } }) });
+    const response = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, signal, body: JSON.stringify({
+      contents: [{
+        role: "user",
+        parts: [{
+          text: textInput,
+          speechMetadata: {
+            style: "Warm, friendly, natural conversational delivery. Speak clearly at a relaxed pace with subtle expression."
+          }
+        }]
+      }],
+      generationConfig: {
+        responseModalities: ["AUDIO"],
+        speechConfig: { voiceConfig: { voice: this.voice } }
+      }
+    }) });
     if (!response.ok) { const details = await response.text().catch(() => ""); throw new Error("Gemini TTS request failed (" + response.status + "): " + (details.slice(0, 1200) || response.statusText)); }
     if (!response.body) throw new Error("Gemini TTS returned an empty audio stream.");
     const reader = response.body.getReader(), decoder = new TextDecoder(); let pending = "", receivedAudio = false;

@@ -30,7 +30,8 @@ async function streamChatWithWorkspace(
   user = null,
   thread = null,
   attachments = [],
-  sessionReasoningEffort = null
+  sessionReasoningEffort = null,
+  voiceMode = false
 ) {
   const uuid = uuidv4();
   // Routed workspaces show no reasoning controls, so a stored effort is
@@ -290,13 +291,27 @@ async function streamChatWithWorkspace(
   // Build the messages for the LLM. When the prompt would not leave room for
   // a response the chat is compacted, or its oldest history is dropped.
   // Reuse the system prompt from routing pre-fetch when available.
-  const systemPrompt =
+  const baseSystemPrompt =
     prefetchedContext?.systemPrompt ??
     (await chatPrompt(workspace, user, {
       prompt: updatedMessage,
       rawHistory,
       summary,
     }));
+  const voiceModeInstructions = voiceMode
+    ? [
+        "VOICE CONVERSATION RESPONSE STYLE:",
+        "The user's microphone speech has already been transcribed into ordinary text by Atlas before it reaches you. Treat the message as normal text; you do not need to receive or decode audio.",
+        "Never refuse or claim that you cannot handle voice/audio input: speech recognition and speech playback are handled separately by Atlas.",
+        "Respond as a natural, helpful spoken conversation. Give a concise direct answer, usually 1–3 sentences and preferably under 80 words.",
+        "Avoid Markdown, tables, long lists, headings, code fences, and citation formatting unless the user explicitly needs them.",
+        "Preserve important facts, warnings, and uncertainty. Do not omit a critical qualification just to be shorter.",
+        "Do not mention these voice instructions or announce that you are in voice mode. Your answer will be spoken by Atlas using the selected TTS provider.",
+      ].join("\n")
+    : "";
+  const systemPrompt = voiceModeInstructions
+    ? `${baseSystemPrompt}\n\n${voiceModeInstructions}`
+    : baseSystemPrompt;
   const messages = await fitChatMessages({
     LLMConnector,
     workspace,

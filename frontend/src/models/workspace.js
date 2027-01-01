@@ -166,6 +166,7 @@ const Workspace = {
     chatHandler,
     attachments = [],
     reasoningEffort = null,
+    voiceMode = false,
   }) {
     if (!!threadSlug)
       return this.threads.streamChat(
@@ -173,14 +174,16 @@ const Workspace = {
         prompt,
         chatHandler,
         attachments,
-        reasoningEffort
+        reasoningEffort,
+        voiceMode
       );
     return this.streamChat(
       { slug: workspaceSlug },
       prompt,
       chatHandler,
       attachments,
-      reasoningEffort
+      reasoningEffort,
+      voiceMode
     );
   },
   streamChat: async function (
@@ -188,7 +191,8 @@ const Workspace = {
     message,
     handleChat,
     attachments = [],
-    reasoningEffort = null
+    reasoningEffort = null,
+    voiceMode = false
   ) {
     const ctrl = new AbortController();
 
@@ -205,7 +209,7 @@ const Workspace = {
     try {
       await fetchEventSource(`${API_BASE}/workspace/${slug}/stream-chat`, {
         method: "POST",
-        body: JSON.stringify({ message, attachments, reasoningEffort }),
+        body: JSON.stringify({ message, attachments, reasoningEffort, voiceMode }),
         headers: baseHeaders(),
         signal: ctrl.signal,
         openWhenHidden: true,
@@ -435,8 +439,19 @@ const Workspace = {
    * @returns {Promise<{url: string}|{stream: ReadableStream, sampleRate: number}|null>}
    * an object URL for a finished file, or a stream of raw PCM while it is generated
    */
-  ttsMessage: async function (slug, chatId, signal = null) {
-    return await fetch(`${API_BASE}/workspace/${slug}/tts/${chatId}`, {
+  ttsMessage: async function (
+    slug,
+    chatId,
+    signal = null,
+    { readoutMode = "full", brief = false } = {}
+  ) {
+    const requestedMode = ["brief", "first_sentence", "full"].includes(readoutMode)
+      ? readoutMode
+      : brief
+        ? "brief"
+        : "full";
+    const query = requestedMode === "full" ? "" : `?mode=${encodeURIComponent(requestedMode)}`;
+    return await fetch(`${API_BASE}/workspace/${slug}/tts/${chatId}${query}`, {
       method: "GET",
       cache: "no-cache",
       headers: baseHeaders(),

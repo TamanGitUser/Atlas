@@ -42,7 +42,7 @@ export default function ThreadItem({
   });
   return (
     <div
-      className="w-full relative flex h-[38px] items-center border-none rounded-lg"
+      className="w-full min-w-0 relative flex h-[38px] items-center border-none rounded-lg"
       role="listitem"
     >
       {/* Curved line Element and leader if required */}
@@ -69,14 +69,14 @@ export default function ThreadItem({
       {/* Curved line inline placeholder for spacing - not visible */}
       <div
         style={{ width: THREAD_CALLOUT_DETAIL_WIDTH + 8 }}
-        className="h-full"
+        className="h-full shrink-0"
       />
       <div
-        className={`flex w-full items-center justify-between pr-2 group/thread relative ${isActive ? "bg-[var(--theme-sidebar-thread-selected)] light:bg-blue-200" : "hover:bg-theme-sidebar-subitem-hover light:hover:bg-slate-300"} rounded-[4px]`}
+        className={`flex w-0 min-w-0 flex-1 items-center gap-0 pr-2 overflow-hidden group/thread relative ${isActive ? "bg-[var(--theme-sidebar-thread-selected)] light:bg-blue-200" : "hover:bg-theme-sidebar-subitem-hover light:hover:bg-slate-300"} rounded-[4px]`}
       >
         {thread.deleted ? (
-          <div className="w-full flex justify-between">
-            <div className="w-full pl-2 py-1">
+          <div className="w-full min-w-0 flex justify-between overflow-hidden">
+            <div className="min-w-0 flex-1 pl-2 py-1 overflow-hidden">
               <p
                 className={`text-left text-sm text-slate-400/50 light:text-slate-500 italic`}
               >
@@ -86,7 +86,7 @@ export default function ThreadItem({
             {ctrlPressed && (
               <button
                 type="button"
-                className="border-none"
+                className="border-none shrink-0"
                 onClick={() => toggleMarkForDeletion(thread.id)}
               >
                 <ArrowCounterClockwise
@@ -102,11 +102,11 @@ export default function ThreadItem({
             to={linkTo}
             data-tooltip-id="workspace-thread-name"
             data-tooltip-content={thread.name}
-            className="w-full pl-2 py-1 overflow-hidden"
+            className="block w-0 min-w-0 flex-1 basis-0 pl-2 py-1 overflow-hidden"
             aria-current={isActive ? "page" : ""}
           >
             <p
-              className={`text-left text-sm truncate max-w-[150px] ${
+              className={`block w-full min-w-0 overflow-hidden text-left text-sm truncate ${
                 isActive
                   ? "font-semibold text-theme-text-primary light:text-blue-900"
                   : "text-theme-text-primary font-medium light:text-slate-800"
@@ -117,7 +117,7 @@ export default function ThreadItem({
           </Link>
         )}
         {!!thread.slug && !thread.deleted && !thread.virtual && (
-          <div ref={optionsContainer} className="flex items-center">
+          <div ref={optionsContainer} className="flex shrink-0 items-center">
             {" "}
             {/* Added flex and items-center */}
             {ctrlPressed ? (

@@ -549,7 +549,7 @@ const SystemSettings = {
       // TTS/STT  Selection Settings & Configs
       // - Currently the only 3rd party is OpenAI or the native browser-built in
       // --------------------------------------------------------
-      TextToSpeechProvider: process.env.TTS_PROVIDER || "native",
+      TextToSpeechProvider: process.env.TTS_PROVIDER || "kokoro",
       TTSOpenAIKey: !!process.env.TTS_OPEN_AI_KEY,
       TTSOpenAIVoiceModel: process.env.TTS_OPEN_AI_VOICE_MODEL,
 
@@ -558,7 +558,19 @@ const SystemSettings = {
       TTSElevenLabsVoiceModel: process.env.TTS_ELEVEN_LABS_VOICE_MODEL,
       // Piper TTS
       TTSPiperTTSVoiceModel:
-        process.env.TTS_PIPER_VOICE_MODEL ?? "en_US-hfc_female-medium",
+        process.env.TTS_PIPER_VOICE_MODEL ?? "ganji",
+      TTSPiperPersianVoiceModel:
+        process.env.TTS_PIPER_PERSIAN_VOICE_MODEL || "ganji",
+      TTSPiperEnglishVoiceModel:
+        process.env.TTS_PIPER_ENGLISH_VOICE_MODEL || "ryan",
+      TTSPiperSpeedGanjiAdabi:
+        Number(process.env.TTS_PIPER_SPEED_GANJI_ADABI) || 1.0,
+      TTSPiperSpeedGanji:
+        Number(process.env.TTS_PIPER_SPEED_GANJI) || 1.05,
+      TTSPiperSpeedOeAustralian:
+        Number(process.env.TTS_PIPER_SPEED_OE_AUSTRALIAN) || 1.6,
+      TTSPiperSpeedRyan:
+        Number(process.env.TTS_PIPER_SPEED_RYAN) || 1.0,
       // OpenAI Generic TTS
       TTSOpenAICompatibleKey: !!process.env.TTS_OPEN_AI_COMPATIBLE_KEY,
       TTSOpenAICompatibleModel: process.env.TTS_OPEN_AI_COMPATIBLE_MODEL,
@@ -566,9 +578,16 @@ const SystemSettings = {
         process.env.TTS_OPEN_AI_COMPATIBLE_VOICE_MODEL,
       TTSOpenAICompatibleEndpoint: process.env.TTS_OPEN_AI_COMPATIBLE_ENDPOINT,
       // Kokoro TTS
-      TTSKokoroEndpoint: process.env.TTS_KOKORO_ENDPOINT,
+      TTSKokoroEndpoint:
+        process.env.TTS_KOKORO_ENDPOINT || "http://127.0.0.1:8880/v1",
       TTSKokoroKey: !!process.env.TTS_KOKORO_KEY,
-      TTSKokoroVoiceModel: process.env.TTS_KOKORO_VOICE_MODEL,
+      TTSKokoroVoiceModel: process.env.TTS_KOKORO_VOICE_MODEL || "am_puck",
+
+      // Gemini TTS
+      TTSGeminiProjectId: process.env.TTS_GEMINI_PROJECT_ID || "",
+      TTSGeminiLocation: process.env.TTS_GEMINI_LOCATION || "eu",
+      TTSGeminiModel: process.env.TTS_GEMINI_MODEL || "gemini-3.8-flash-lite-tts",
+      TTSGeminiVoiceModel: process.env.TTS_GEMINI_VOICE_MODEL || "Achird",
 
       // STT Selection
       SpeechToTextProvider: process.env.STT_PROVIDER || "native",

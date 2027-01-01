@@ -8,118 +8,256 @@ import playPcmStream from "./pcmStream";
 export default function AsyncTTSMessage({ slug, chatId }) {
   const playerRef = useRef(null);
   const streamRef = useRef(null);
+  const speakMessageRef = useRef(null);
   const [speaking, setSpeaking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [audioSrc, setAudioSrc] = useState(null);
-  const [autoPlay, setAutoPlay] = useState(true);
+  const [audioSrcReadoutMode, setAudioSrcReadoutMode] = useState(null);
+  const [autoPlay, setAutoPlay] = useState(false);
   const { t } = useTranslation();
 
   function emitTtsEvent(name, extra = {}) {
     window.dispatchEvent(new CustomEvent(name, { detail: { chatId, ...extra } }));
   }
 
+
   function stopStream(notify = true) {
-    if (!streamRef.current) return;
-    streamRef.current.controller.abort();
-    streamRef.current.context.close();
+    const session = streamRef.current;
+    if (!session) return;
     streamRef.current = null;
+    session.controller.abort();
+    try { session.source?.stop(); } catch {}
+    try { session.source?.disconnect(); } catch {}
+    if (session.cachedAudioUrl) URL.revokeObjectURL(session.cachedAudioUrl);
+    if (session.ownsContext && session.context?.state !== "closed")
+      session.context.close().catch(() => {});
     setSpeaking(false);
     setLoading(false);
     if (notify) emitTtsEvent("atlas:tts-ended", { interrupted: true });
   }
 
-  function speakMessage() {
-    if (speaking || loading) {
-      stopStream();
-      playerRef?.current?.pause();
-      return;
-    }
-    if (audioSrc) {
-      playerRef.current.play().catch((error) => showToast(error.message, "error", { clear: true }));
-      return;
-    }
-
-    // Made inside the click so the browser lets it play audio later on.
-    const session = {
-      controller: new AbortController(),
-      context: new AudioContext(),
-    };
-    streamRef.current = session;
-    session.context.resume().catch(() => {});
-    setLoading(true);
-    Workspace.ttsMessage(slug, chatId, session.controller.signal)
-      .then(async (audio) => {
-        if (streamRef.current !== session) return;
-        if (!audio)
-          throw new Error("Failed to load or play TTS message response.");
-        if (audio.url) {
-          stopStream(false);
-          setAudioSrc(audio.url);
-          return;
-        }
-
-        setAutoPlay(false);
-        const wav = await playPcmStream({
-          context: session.context,
-          stream: audio.stream,
-          sampleRate: audio.sampleRate,
-          signal: session.controller.signal,
-          onStart: () => {
-            setLoading(false);
-            setSpeaking(true);
-            emitTtsEvent("atlas:tts-started");
-          },
-        });
-        if (streamRef.current !== session) return;
-        stopStream();
-        setAudioSrc(URL.createObjectURL(wav));
-      })
-      .catch((e) => {
-        if (streamRef.current !== session) return;
-        stopStream();
-        showToast(e.message, "error", { clear: true });
-      });
+  function reportLocalTtsUnavailable(reason = null) {
+    setLoading(false);
+    setSpeaking(false);
+    emitTtsEvent("atlas:tts-ended", { fallbackUnavailable: true });
+    showToast(
+      reason || "The selected local TTS service is unavailable. Start or repair Kokoro in Settings → Audio.",
+      "error",
+      { clear: true }
+    );
   }
 
-  useEffect(() => {
-    function setupPlayer() {
-      if (!playerRef?.current) return;
-      playerRef.current.addEventListener("play", () => {
+  async function speakMessage({ readoutMode = "full" } = {}) {
+    if (speaking || loading) {
+      stopStream();
+      playerRef.current?.pause();
+      return;
+    }
+
+    if (audioSrc && audioSrcReadoutMode === readoutMode && playerRef.current) {
+      playerRef.current.play().catch((error) => {
+        showToast(error.message, "error", { clear: true });
+      });
+      return;
+    }
+
+    if (streamRef.current) return;
+    if (audioSrc) {
+      URL.revokeObjectURL(audioSrc);
+      setAudioSrc(null);
+      setAudioSrcReadoutMode(null);
+    }
+
+    const session = {
+      controller: new AbortController(),
+      context: null,
+      contextResume: null,
+      source: null,
+      cachedAudioUrl: null,
+      ownsContext: false,
+    };
+    streamRef.current = session;
+    setLoading(true);
+
+    try {
+      // Create/resume AudioContext synchronously during the user's click.
+      // Waiting for the server first can lose Chromium's user-activation grant
+      // and leave the assistant silent even after the audio stream arrives.
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass)
+        throw new Error("Web Audio is not supported by this browser.");
+      const sharedContext = window.__atlasAudioContext;
+      const context =
+        sharedContext && sharedContext.state !== "closed"
+          ? sharedContext
+          : new AudioContextClass();
+      session.context = context;
+      session.ownsContext = context !== sharedContext;
+      session.contextResume = context.resume();
+      await session.contextResume;
+      if (streamRef.current !== session) return;
+
+      const audio = await Workspace.ttsMessage(
+        slug,
+        chatId,
+        session.controller.signal,
+        { readoutMode }
+      );
+      if (streamRef.current !== session) return;
+
+      if (!audio) {
+        streamRef.current = null;
+        if (session.ownsContext && context.state !== "closed")
+          await context.close().catch(() => {});
+        reportLocalTtsUnavailable();
+        return;
+      }
+
+      setAutoPlay(false);
+      if (audio.url) {
+        // Cached responses arrive as WAV/MP3 blobs. Decode them into the
+        // already-active context instead of relying on HTMLAudio autoplay.
+        session.cachedAudioUrl = audio.url;
+        const response = await fetch(audio.url, {
+          signal: session.controller.signal,
+        });
+        if (!response.ok)
+          throw new Error("Could not load cached TTS audio (" + response.status + ").");
+        const audioBuffer = await context.decodeAudioData(
+          await response.arrayBuffer()
+        );
+        if (streamRef.current !== session) return;
+
+        const source = context.createBufferSource();
+        session.source = source;
+        source.buffer = audioBuffer;
+        source.connect(context.destination);
+        source.addEventListener("ended", async () => {
+          if (streamRef.current !== session) return;
+          streamRef.current = null;
+          session.source = null;
+          if (session.ownsContext && context.state !== "closed")
+            await context.close().catch(() => {});
+          setSpeaking(false);
+          setLoading(false);
+          emitTtsEvent("atlas:tts-ended");
+          setAudioSrc(audio.url);
+          setAudioSrcReadoutMode(readoutMode);
+          session.cachedAudioUrl = null;
+        }, { once: true });
+        setLoading(false);
         setSpeaking(true);
         emitTtsEvent("atlas:tts-started");
-      });
-
-      playerRef.current.addEventListener("ended", () => {
-        setSpeaking(false);
-        emitTtsEvent("atlas:tts-ended");
-      });
-
-      playerRef.current.addEventListener("pause", () => {
-        playerRef.current.currentTime = 0;
-        setSpeaking(false);
-        emitTtsEvent("atlas:tts-ended");
-      });
-    }
-    setupPlayer();
-    const interrupt = () => {
-      stopStream();
-      if (playerRef.current && !playerRef.current.paused) {
-        playerRef.current.pause();
-        playerRef.current.currentTime = 0;
+        source.start();
+        return;
       }
-    };
-    window.addEventListener("atlas:tts-interrupt", interrupt);
+
+      const wav = await playPcmStream({
+        context,
+        stream: audio.stream,
+        sampleRate: audio.sampleRate,
+        signal: session.controller.signal,
+        onStart: () => {
+          setLoading(false);
+          setSpeaking(true);
+          emitTtsEvent("atlas:tts-started");
+        },
+      });
+      if (streamRef.current !== session) return;
+
+      streamRef.current = null;
+      if (session.ownsContext && context.state !== "closed")
+        await context.close().catch(() => {});
+      setSpeaking(false);
+      setLoading(false);
+      emitTtsEvent("atlas:tts-ended");
+      const url = URL.createObjectURL(wav);
+      setAudioSrc(url);
+      setAudioSrcReadoutMode(readoutMode);
+    } catch (error) {
+      if (streamRef.current !== session) return;
+      streamRef.current = null;
+      try { session.source?.stop(); } catch {}
+      try { session.source?.disconnect(); } catch {}
+      if (session.cachedAudioUrl) URL.revokeObjectURL(session.cachedAudioUrl);
+      if (session.ownsContext && session.context?.state !== "closed")
+        await session.context.close().catch(() => {});
+      if (error?.name === "AbortError") return;
+      console.error("Atlas local TTS request failed:", error);
+      reportLocalTtsUnavailable(error?.message || "The local TTS service could not generate speech.");
+    }
+  }
+
+  speakMessageRef.current = speakMessage;
+
+  useEffect(() => {
+    const player = playerRef.current;
+    if (player) {
+      const onPlay = () => {
+        setSpeaking(true);
+        emitTtsEvent("atlas:tts-started");
+      };
+      const onEnded = () => {
+        setSpeaking(false);
+        emitTtsEvent("atlas:tts-ended");
+      };
+      const onPause = () => {
+        if (player.ended) return;
+        setSpeaking(false);
+        emitTtsEvent("atlas:tts-ended", { interrupted: true });
+      };
+      player.addEventListener("play", onPlay);
+      player.addEventListener("ended", onEnded);
+      player.addEventListener("pause", onPause);
+
+      const interrupt = () => {
+        stopStream();
+        if (!player.paused) {
+          player.pause();
+          player.currentTime = 0;
+        }
+      };
+      const playChat = (event) => {
+        if (String(event?.detail?.chatId) !== String(chatId)) return;
+        const readoutMode = ["brief", "first_sentence", "full"].includes(event?.detail?.readoutMode)
+          ? event.detail.readoutMode
+          : event?.detail?.brief
+            ? "brief"
+            : "full";
+        speakMessageRef.current?.({ readoutMode });
+      };
+      window.addEventListener("atlas:tts-interrupt", interrupt);
+      window.addEventListener("atlas:tts-play-chat", playChat);
+      return () => {
+        player.removeEventListener("play", onPlay);
+        player.removeEventListener("ended", onEnded);
+        player.removeEventListener("pause", onPause);
+        window.removeEventListener("atlas:tts-interrupt", interrupt);
+        window.removeEventListener("atlas:tts-play-chat", playChat);
+        const activeStream = streamRef.current;
+        streamRef.current = null;
+        activeStream?.controller.abort();
+        if (activeStream?.ownsContext && activeStream.context?.state !== "closed")
+          activeStream.context.close().catch(() => {});
+        if (audioSrc) URL.revokeObjectURL(audioSrc);
+      };
+    }
     return () => {
-      window.removeEventListener("atlas:tts-interrupt", interrupt);
-      stopStream(false);
+      const activeStream = streamRef.current;
+      streamRef.current = null;
+      activeStream?.controller.abort();
+      if (activeStream?.ownsContext && activeStream.context?.state !== "closed")
+        activeStream.context.close().catch(() => {});
+      if (audioSrc) URL.revokeObjectURL(audioSrc);
     };
-  }, []);
+  }, [chatId, audioSrc]);
 
   if (!chatId) return null;
   return (
     <div className="mt-3 relative">
       <button
-        onClick={speakMessage}
+        type="button"
+        onClick={() => speakMessage()}
         data-auto-play-chat-id={chatId}
         data-tts-loading={loading ? "true" : "false"}
         data-tts-speaking={speaking ? "true" : "false"}
@@ -134,14 +272,10 @@ export default function AsyncTTSMessage({ slug, chatId }) {
       >
         {speaking ? (
           <PauseCircle size={18} className="mb-1" />
+        ) : loading ? (
+          <CircleNotch size={18} className="mb-1 animate-spin" />
         ) : (
-          <>
-            {loading ? (
-              <CircleNotch size={18} className="mb-1 animate-spin" />
-            ) : (
-              <SpeakerHigh size={18} className="mb-1" />
-            )}
-          </>
+          <SpeakerHigh size={18} className="mb-1" />
         )}
         <audio
           ref={playerRef}

@@ -1,25 +1,30 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SpeakerHigh, PauseCircle, CircleNotch } from "@phosphor-icons/react";
 import PiperTTSClient from "@/utils/piperTTS";
-import messageToSpeech from "@/utils/chat/messageToSpeech";
+import { getHandsFreeSpokenText } from "@/utils/chat/handsFreeTtsReadout";
 
 export default function PiperTTS({ chatId, voiceId = null, message }) {
   const playerRef = useRef(null);
-  // Ordered queue of chunk blob URLs - filled as the worker streams audio in.
   const queueRef = useRef([]);
-  // Index of the next chunk to play from queueRef.
   const nextIdxRef = useRef(0);
-  // True once the worker has posted stream-end (or errored) - no more chunks.
   const streamDoneRef = useRef(false);
-  // True when playback caught up to generation and is waiting on the next chunk.
   const waitingRef = useRef(false);
-  // True once a stream has been requested - replays reuse the cached queue.
   const startedRef = useRef(false);
-  // Abort handle for the in-flight stream - invoked on unmount (thread change)
-  // so the shared worker stops rendering audio for a message no longer shown.
+  const startedReadoutModeRef = useRef(false);
   const abortStreamRef = useRef(null);
+  const currentMessageRef = useRef(message);
+  const currentVoiceRef = useRef(voiceId);
+  const currentSpeakRef = useRef(null);
+  const announcedRef = useRef(false);
   const [speaking, setSpeaking] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  currentMessageRef.current = message;
+  currentVoiceRef.current = voiceId;
+
+  function emitTtsEvent(name, extra = {}) {
+    window.dispatchEvent(new CustomEvent(name, { detail: { chatId, ...extra } }));
+  }
 
   function playNext() {
     const player = playerRef.current;
@@ -29,27 +34,28 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
       waitingRef.current = false;
       player.src = queueRef.current[nextIdxRef.current];
       nextIdxRef.current += 1;
-      player.play().catch(() => setSpeaking(false));
+      player.play().catch((error) => {
+        console.error("Piper playback failed:", error);
+        setSpeaking(false);
+        setLoading(false);
+        emitTtsEvent("atlas:tts-ended", { error: error.message });
+      });
       return;
     }
 
     if (!streamDoneRef.current) {
-      // Playback caught up to generation - hold here and resume automatically
-      // when the next streamed chunk arrives (see onChunk below).
-      console.log(
-        `PiperTTS playback: caught up to generation - waiting on chunk ${nextIdxRef.current + 1}...`
-      );
       waitingRef.current = true;
       return;
     }
 
     setSpeaking(false);
+    setLoading(false);
+    emitTtsEvent("atlas:tts-ended");
+    announcedRef.current = false;
   }
 
-  function stopAndReset() {
-    // Stop generating remaining chunks and hard-stop the audio element - a
-    // detached or reused <audio> keeps playing otherwise, which is how TTS
-    // carried over between threads.
+  function stopAndReset(notify = false) {
+    const wasActive = startedRef.current || speaking || loading;
     abortStreamRef.current?.();
     abortStreamRef.current = null;
     const player = playerRef.current;
@@ -63,104 +69,140 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
     streamDoneRef.current = false;
     waitingRef.current = false;
     startedRef.current = false;
+    announcedRef.current = false;
     setSpeaking(false);
     setLoading(false);
+    if (notify && wasActive)
+      emitTtsEvent("atlas:tts-ended", { interrupted: true });
   }
 
-  async function speakMessage(e) {
-    e.preventDefault();
+  async function speakMessage({ readoutMode = "full" } = {}) {
     if (speaking) {
-      playerRef?.current?.pause();
+      playerRef.current?.pause();
+      announcedRef.current = false;
       return;
     }
 
-    // Replay: chunks are cached (and may still be arriving) - start over.
-    if (startedRef.current) {
+    // Reuse the streamed audio when the requested speech mode matches.
+    if (startedRef.current && startedReadoutModeRef.current === readoutMode) {
       nextIdxRef.current = 0;
       playNext();
+      return;
+    }
+    if (startedRef.current) stopAndReset(false);
+
+    const text = getHandsFreeSpokenText(currentMessageRef.current, readoutMode);
+    if (!text) {
+      emitTtsEvent("atlas:tts-ended");
       return;
     }
 
     try {
       startedRef.current = true;
+      startedReadoutModeRef.current = readoutMode;
       setLoading(true);
-      const client = new PiperTTSClient({ voiceId });
+      const client = new PiperTTSClient({ voiceId: currentVoiceRef.current });
       abortStreamRef.current = client.streamAudioForText(
-        messageToSpeech(message),
-        voiceId,
+        text,
+        currentVoiceRef.current,
         {
           onChunk: (blobUrl) => {
             queueRef.current.push(blobUrl);
             setLoading(false);
-            // Kick off playback on the first chunk, or resume if playback had
-            // caught up to generation and was waiting for this chunk.
-            if (nextIdxRef.current === 0 || waitingRef.current) playNext();
+            if (
+              nextIdxRef.current === 0 ||
+              waitingRef.current ||
+              playerRef.current?.paused
+            ) playNext();
           },
           onEnd: () => {
             streamDoneRef.current = true;
             abortStreamRef.current = null;
             setLoading(false);
-            if (waitingRef.current) playNext();
+            const player = playerRef.current;
+            if (waitingRef.current || !player || player.paused || player.ended)
+              playNext();
           },
           onError: () => {
-            // Toast is shown by the client. Release any waiting playback so the
-            // button does not hang in the speaking state.
             streamDoneRef.current = true;
             abortStreamRef.current = null;
             setLoading(false);
             if (waitingRef.current) playNext();
-            if (queueRef.current.length === 0) startedRef.current = false;
+            if (queueRef.current.length === 0) {
+              startedRef.current = false;
+              setSpeaking(false);
+              emitTtsEvent("atlas:tts-ended", { error: true });
+            }
           },
         }
       );
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      console.error(error);
       setLoading(false);
       setSpeaking(false);
       startedRef.current = false;
+      emitTtsEvent("atlas:tts-ended", { error: error.message });
     }
   }
 
+  currentSpeakRef.current = speakMessage;
+
   useEffect(() => {
-    function setupPlayer() {
-      if (!playerRef?.current) return;
-      playerRef.current.addEventListener("play", () => {
+    const player = playerRef.current;
+    if (player) {
+      const onPlay = () => {
         setSpeaking(true);
-      });
-
-      playerRef.current.addEventListener("ended", () => {
+        if (!announcedRef.current) {
+          announcedRef.current = true;
+          emitTtsEvent("atlas:tts-started");
+        }
+      };
+      const onEnded = () => {
         playNext();
-      });
-
-      playerRef.current.addEventListener("pause", (e) => {
-        // Read the element from the event - the ref may already be nulled if
-        // this fires during unmount cleanup.
-        const el = e.target;
-        // A finished chunk fires pause->ended; only a user-initiated pause
-        // (not at the end of media) should stop queue playback.
-        if (el.ended) return;
-        el.currentTime = 0;
+      };
+      const onPause = () => {
+        if (player.ended) return;
         setSpeaking(false);
-      });
-    }
-    setupPlayer();
-  }, []);
+        emitTtsEvent("atlas:tts-ended", { interrupted: true });
+      };
+      player.addEventListener("play", onPlay);
+      player.addEventListener("ended", onEnded);
+      player.addEventListener("pause", onPause);
 
-  // Keyed to the message identity, NOT mount/unmount alone: React reuses these
-  // component instances across thread changes (index-keyed lists), so the
-  // cleanup must fire whenever this button starts representing a different
-  // message - as well as on real unmount.
-  useEffect(() => {
-    return () => stopAndReset();
+      const playChat = (event) => {
+        if (String(event?.detail?.chatId) !== String(chatId)) return;
+        const readoutMode = ["brief", "first_sentence", "full"].includes(event?.detail?.readoutMode)
+          ? event.detail.readoutMode
+          : event?.detail?.brief
+            ? "brief"
+            : "full";
+        currentSpeakRef.current?.({ readoutMode });
+      };
+      const interrupt = () => stopAndReset(true);
+      window.addEventListener("atlas:tts-play-chat", playChat);
+      window.addEventListener("atlas:tts-interrupt", interrupt);
+
+      return () => {
+        player.removeEventListener("play", onPlay);
+        player.removeEventListener("ended", onEnded);
+        player.removeEventListener("pause", onPause);
+        window.removeEventListener("atlas:tts-play-chat", playChat);
+        window.removeEventListener("atlas:tts-interrupt", interrupt);
+        stopAndReset(false);
+      };
+    }
+    return undefined;
   }, [chatId]);
 
   return (
     <div className="mt-3 relative">
       <button
         type="button"
-        onClick={speakMessage}
+        onClick={() => speakMessage()}
         disabled={loading}
         data-auto-play-chat-id={chatId}
+        data-tts-loading={loading ? "true" : "false"}
+        data-tts-speaking={speaking ? "true" : "false"}
         data-tooltip-id="message-to-speech"
         data-tooltip-content={
           speaking ? "Pause TTS speech of message" : "TTS Speak message"
@@ -170,14 +212,10 @@ export default function PiperTTS({ chatId, voiceId = null, message }) {
       >
         {speaking ? (
           <PauseCircle size={18} className="mb-1" />
+        ) : loading ? (
+          <CircleNotch size={18} className="mb-1 animate-spin" />
         ) : (
-          <>
-            {loading ? (
-              <CircleNotch size={18} className="mb-1 animate-spin" />
-            ) : (
-              <SpeakerHigh size={18} className="mb-1" />
-            )}
-          </>
+          <SpeakerHigh size={18} className="mb-1" />
         )}
         <audio ref={playerRef} hidden={true} controls={false} />
       </button>

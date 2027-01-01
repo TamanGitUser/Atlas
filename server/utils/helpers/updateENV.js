@@ -794,6 +794,58 @@ const KEY_MAPPING = {
     envKey: "TTS_PIPER_VOICE_MODEL",
     checks: [],
   },
+  TTSPiperPersianVoiceModel: {
+    envKey: "TTS_PIPER_PERSIAN_VOICE_MODEL",
+    checks: [(input) =>
+      ["ganji", "ganji_adabi"].includes(String(input))
+        ? null
+        : "Choose Ganji or Ganji Adabi for Persian speech."
+    ],
+  },
+  TTSPiperEnglishVoiceModel: {
+    envKey: "TTS_PIPER_ENGLISH_VOICE_MODEL",
+    checks: [(input) =>
+      ["oe_australian", "ryan"].includes(String(input))
+        ? null
+        : "Choose OE Australian or Ryan for English speech."
+    ],
+  },
+  TTSPiperSpeedGanjiAdabi: {
+    envKey: "TTS_PIPER_SPEED_GANJI_ADABI",
+    checks: [(input) => {
+      const value = Number(input);
+      return Number.isFinite(value) && value >= 0.5 && value <= 2
+        ? null
+        : "Piper length scale must be between 0.5 and 2.0.";
+    }],
+  },
+  TTSPiperSpeedGanji: {
+    envKey: "TTS_PIPER_SPEED_GANJI",
+    checks: [(input) => {
+      const value = Number(input);
+      return Number.isFinite(value) && value >= 0.5 && value <= 2
+        ? null
+        : "Piper length scale must be between 0.5 and 2.0.";
+    }],
+  },
+  TTSPiperSpeedOeAustralian: {
+    envKey: "TTS_PIPER_SPEED_OE_AUSTRALIAN",
+    checks: [(input) => {
+      const value = Number(input);
+      return Number.isFinite(value) && value >= 0.5 && value <= 2
+        ? null
+        : "Piper length scale must be between 0.5 and 2.0.";
+    }],
+  },
+  TTSPiperSpeedRyan: {
+    envKey: "TTS_PIPER_SPEED_RYAN",
+    checks: [(input) => {
+      const value = Number(input);
+      return Number.isFinite(value) && value >= 0.5 && value <= 2
+        ? null
+        : "Piper length scale must be between 0.5 and 2.0.";
+    }],
+  },
 
   // OpenAI Generic TTS
   TTSOpenAICompatibleKey: {

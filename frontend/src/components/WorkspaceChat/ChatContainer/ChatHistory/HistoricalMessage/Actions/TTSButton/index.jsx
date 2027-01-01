@@ -1,7 +1,6 @@
 import { useTTSProvider } from "@/components/contexts/TTSProvider";
 import NativeTTSMessage from "./native";
 import AsyncTTSMessage from "./asyncTts";
-import PiperTTSMessage from "./piperTTS";
 
 function WrapTTS({ children }) {
   return <div className="mx-2">{children}</div>;
@@ -17,19 +16,10 @@ export default function TTSMessage({ slug, chatId, message }) {
     case "generic-openai":
     case "elevenlabs":
     case "kokoro":
-      return (
-        <WrapTTS>
-          <AsyncTTSMessage key={message} chatId={chatId} slug={slug} />
-        </WrapTTS>
-      );
     case "piper_local":
       return (
         <WrapTTS>
-          <PiperTTSMessage
-            chatId={chatId}
-            voiceId={settings?.TTSPiperTTSVoiceModel}
-            message={message}
-          />
+          <AsyncTTSMessage key={message} chatId={chatId} slug={slug} message={message} />
         </WrapTTS>
       );
     default:

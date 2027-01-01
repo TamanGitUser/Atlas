@@ -19,48 +19,14 @@ import GroqSTTOptions from "@/components/SpeechToText/GroqOptions";
 import TinyAsrOptions from "@/components/SpeechToText/TinyAsrOptions";
 import ProviderSearchMenu from "@/components/lib/ProviderSearchMenu";
 
-const RECOMMENDED_WHISPER_MODELS = [
-  {
-    language: "English",
-    name: "Whisper Small.en Q5_1",
-    size: "190 MB",
-    description:
-      "Compact English-only model in whisper.cpp GGML format. A practical quality/size balance.",
-    downloadUrl:
-      "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en-q5_1.bin",
-    action: "Download .bin",
-    compatible: true,
-  },
-  {
-    language: "Persian (Farsi)",
-    name: "C1Tech Whisper Base Q8_0",
-    size: "82 MB",
-    description:
-      "Persian-fine-tuned Whisper Base, quantized and converted to whisper.cpp GGML format.",
-    downloadUrl:
-      "https://huggingface.co/armantee/whisper-base-persian-ggml/resolve/main/ggml-base-persian-q8_0.bin",
-    action: "Download .bin",
-    compatible: true,
-  },
-  {
-    language: "Kurdish",
-    name: "KurdVision Whisper Small v3",
-    size: "Model page",
-    description:
-      "The best multi-dialect Whisper checkpoint I found for Sorani and Kurmanji. It is not verified for every Kurdish variety and its published Transformers weights are not a drop-in whisper.cpp .bin file.",
-    downloadUrl: "https://huggingface.co/kurdvision1/whisper-small-kurdish",
-    action: "Open model page",
-    compatible: false,
-  },
-];
-
 const PROVIDERS = [
   {
-    name: "System native",
+    name: "Atlas built-in (browser)",
     value: "native",
     logo: AtlasLogo,
     options: (settings) => <BrowserNative settings={settings} />,
-    description: "Uses your browser's built in STT service if supported.",
+    description:
+      "Uses browser/operating-system speech recognition. It does not load a Xenova Whisper model and needs no local model download.",
   },
   {
     name: "Whisper.cpp (Local)",
@@ -180,9 +146,10 @@ export default function SpeechToTextProvider({ settings }) {
             </p>
           </div>
           <p className="text-xs leading-[18px] font-base text-white text-opacity-60">
-            Select how Atlas transcribes microphone input. Local Whisper.cpp
-            uses files already on the host machine and does not copy model
-            weights.
+            Select how Atlas transcribes microphone input. Atlas built-in uses
+            your browser's speech recognition. Gemini TTS is a speech-output
+            voice, not a transcription model. For offline transcription, use
+            TinyASR or configure an existing local Whisper.cpp installation.
           </p>
         </div>
         <div className="w-full justify-end flex">
@@ -238,57 +205,6 @@ export default function SpeechToTextProvider({ settings }) {
                 Configure the executable and model file on the machine running
                 the Atlas server. Atlas passes the existing model path directly
                 to whisper-cli; model files are never copied.
-              </p>
-            </div>
-            <div className="w-full max-w-2xl rounded-xl border border-white/10 bg-white/[0.03] p-4">
-              <p className="text-sm font-semibold text-white">
-                Compact Whisper model downloads
-              </p>
-              <p className="mt-1 text-xs leading-[18px] text-white/60">
-                These are optional external downloads. Save model files outside
-                the Atlas installation folder, then select the downloaded file
-                below. English and Persian links are ready-to-use whisper.cpp
-                GGML .bin files.
-              </p>
-              <div className="mt-3 flex flex-col gap-3">
-                {RECOMMENDED_WHISPER_MODELS.map((model) => (
-                  <div
-                    key={model.language}
-                    className="flex flex-col gap-2 rounded-lg bg-black/10 p-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-sm font-medium text-white">
-                          {model.language}
-                        </span>
-                        <span className="text-[11px] text-white/45">
-                          {model.size}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-xs text-white/80">
-                        {model.name}
-                      </p>
-                      <p className="mt-1 text-xs leading-[18px] text-white/50">
-                        {model.description}
-                      </p>
-                    </div>
-                    <a
-                      href={model.downloadUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex flex-shrink-0 items-center justify-center rounded-lg bg-theme-settings-input-bg px-3 py-2 text-xs font-medium text-theme-text-primary hover:bg-white/10"
-                    >
-                      {model.action}
-                    </a>
-                  </div>
-                ))}
-              </div>
-              <p className="mt-3 text-xs leading-[18px] text-amber-200/80">
-                Kurdish note: there is no verified single Whisper model for all
-                Kurdish dialects. KurdVision covers Sorani and Kurmanji; it uses
-                the language tokens fa (Sorani) and tr (Kurmanji), and requires
-                a compatible runtime or conversion before it can be used with
-                this Whisper.cpp field.
               </p>
             </div>
             <div className="flex flex-col w-full max-w-2xl gap-y-4">
@@ -409,7 +325,7 @@ export default function SpeechToTextProvider({ settings }) {
                   <option value="vi">Vietnamese</option>
                 </select>
                 <p className="text-xs leading-[18px] text-white/50 mt-2 max-w-2xl">
-                  Select the language you will speak. Explicit selection avoids short-clip language-detection mistakes. Use a multilingual model such as ggml-base.bin for languages other than English.
+                  Select the language you will speak. Explicit selection avoids short-clip language-detection mistakes. Use a multilingual model such as large-v3-turbo Q5_0 or ggml-base.bin for languages other than English.
                 </p>
               </div>
               <div>

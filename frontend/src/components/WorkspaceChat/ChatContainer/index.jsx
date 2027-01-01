@@ -182,6 +182,7 @@ export default function ChatContainer({
     history = [],
     attachments = [],
     writeMode = "replace",
+    voiceMode = false,
   } = {}) => {
     // If we are not auto-submitting, we can just emit the text to the prompt input.
     if (!autoSubmit) {
@@ -215,7 +216,7 @@ export default function ChatContainer({
       if (thread) {
         sessionStorage.setItem(
           PENDING_HOME_MESSAGE,
-          JSON.stringify({ message: text, attachments })
+          JSON.stringify({ message: text, attachments, voiceMode })
         );
         navigate(paths.workspace.thread(workspace.slug, thread.slug));
         return;
@@ -242,6 +243,7 @@ export default function ChatContainer({
           pending: true,
           userMessage: text,
           attachments,
+          voiceMode,
           animate: true,
         },
       ];
@@ -259,6 +261,7 @@ export default function ChatContainer({
           pending: true,
           userMessage: text,
           attachments,
+          voiceMode,
           animate: true,
         },
       ];
@@ -308,6 +311,7 @@ export default function ChatContainer({
           text: pending.message,
           attachments: pending.attachments || [],
           autoSubmit: true,
+          voiceMode: Boolean(pending.voiceMode),
         });
       }, 100);
     }
@@ -396,6 +400,7 @@ export default function ChatContainer({
           workspace.slug,
           activeThreadSlug
         ),
+        voiceMode: Boolean(promptMessage.voiceMode),
       }).finally(() => {
         if (promptMessage.type === CHAT_COMPACTION)
           compactionInFlight.current = false;

@@ -13,9 +13,10 @@ const FFT_SIZE = 2048;
  * @param {() => void} [options.onSpeech]
  * @param {number} options.silenceMs
  * @param {number} [options.speechThreshold]
+ * @param {number} [options.speechFramesRequired] - Sustained frames required before declaring speech.
  * @param {(level:number)=>void} [options.onLevel]
  */
-export default function useSilenceDetector(stream, { onSilence, onSpeech, silenceMs, onLevel, speechThreshold = RMS_THRESHOLD, paused = false }) {
+export default function useSilenceDetector(stream, { onSilence, onSpeech, silenceMs, onLevel, speechThreshold = RMS_THRESHOLD, speechFramesRequired = 3, paused = false }) {
   const onSilenceRef = useRef(onSilence);
   const onLevelRef = useRef(onLevel);
   const onSpeechRef = useRef(onSpeech);
@@ -68,7 +69,7 @@ export default function useSilenceDetector(stream, { onSilence, onSpeech, silenc
       onLevelRef.current?.(Math.min(1, rms / 0.12));
       if (rms > speechThreshold) {
         speechFrames += 1;
-        if (!hasSpoken && speechFrames >= 3) {
+        if (!hasSpoken && speechFrames >= Math.max(1, speechFramesRequired)) {
           onSpeechRef.current?.();
           hasSpoken = true;
         }
@@ -92,5 +93,5 @@ export default function useSilenceDetector(stream, { onSilence, onSpeech, silenc
       if (silenceTimer) clearTimeout(silenceTimer);
       if (ctx.state !== "closed") ctx.close().catch(() => {});
     };
-  }, [stream, silenceMs, speechThreshold, paused]);
+  }, [stream, silenceMs, speechThreshold, speechFramesRequired, paused]);
 }

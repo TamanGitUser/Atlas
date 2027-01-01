@@ -9,6 +9,7 @@ const dotenv = require("dotenv");
 
 const APP_PORT = 3001;
 const COLLECTOR_PORT = 8888;
+const KOKORO_PORT = 8880;
 const APP_URL = `http://127.0.0.1:${APP_PORT}`;
 const APP_NAME = "Atlas";
 
@@ -16,6 +17,8 @@ let mainWindow = null;
 let serverProcess = null;
 let collectorProcess = null;
 let ollamaProcess = null;
+let kokoroProcess = null;
+let kokoroInstallProcess = null;
 let logStream = null;
 let shuttingDown = false;
 
@@ -57,9 +60,10 @@ async function ensureUserEnvironment() {
     fsp.mkdir(logsDir, { recursive: true }),
   ]);
 
-  const existing = fs.existsSync(envPath)
-    ? dotenv.parse(await fsp.readFile(envPath, "utf8"))
-    : {};
+  const existingText = fs.existsSync(envPath)
+    ? await fsp.readFile(envPath, "utf8")
+    : "";
+  const existing = existingText ? dotenv.parse(existingText) : {};
 
   const databaseFile = path.join(storageDir, "anythingllm.db");
   const config = {
@@ -73,6 +77,9 @@ async function ensureUserEnvironment() {
     COLLECTOR_HOTDIR: collectorHotdir,
     COLLECTOR_TMP_DIR: collectorTmp,
     DISABLE_TELEMETRY: existing.DISABLE_TELEMETRY || "true",
+    TTS_PROVIDER: existing.TTS_PROVIDER || "kokoro",
+    TTS_KOKORO_ENDPOINT: existing.TTS_KOKORO_ENDPOINT || "http://127.0.0.1:8880/v1",
+    TTS_KOKORO_VOICE_MODEL: existing.TTS_KOKORO_VOICE_MODEL || "am_puck",
     SIG_KEY: existing.SIG_KEY || crypto.randomBytes(32).toString("hex"),
     SIG_SALT: existing.SIG_SALT || crypto.randomBytes(32).toString("hex"),
   };
@@ -82,8 +89,20 @@ async function ensureUserEnvironment() {
   const envText = Object.entries(config)
     .map(([key, value]) => `${key}=${quoteEnv(value)}`)
     .join("\n");
-  if (!fs.existsSync(envPath)) {
+  if (!existingText) {
     await fsp.writeFile(envPath, `${envText}\n`, { encoding: "utf8", mode: 0o600 });
+  } else {
+    // Append only newly introduced defaults instead of rewriting an existing
+    // user's .env (which may contain comments or secrets with special syntax).
+    const newTtsDefaults = ["TTS_PROVIDER", "TTS_KOKORO_ENDPOINT", "TTS_KOKORO_VOICE_MODEL"]
+      .filter((key) => !existing[key]);
+    if (newTtsDefaults.length) {
+      const additions = newTtsDefaults
+        .map((key) => `${key}=${quoteEnv(config[key])}`)
+        .join("\n");
+      const separator = existingText.endsWith("\n") ? "" : "\n";
+      await fsp.appendFile(envPath, `${separator}${additions}\n`, { encoding: "utf8" });
+    }
   }
 
   const childEnv = {
@@ -252,6 +271,82 @@ async function startOllamaIfAvailable() {
   log("Ollama did not become ready within 20 seconds. Atlas will continue starting; check the Ollama log entries.");
 }
 
+async function isLocalKokoroReady() {
+  try {
+    const response = await fetch(`http://127.0.0.1:${KOKORO_PORT}/health`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(1500),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function startKokoroIfInstalled(userData) {
+  if (await isLocalKokoroReady()) {
+    log("Kokoro TTS is already running.");
+    return true;
+  }
+  if (process.platform !== "win32") return false;
+
+  const installDir = path.join(userData, "services", "kokoro");
+  const pythonPath = path.join(installDir, ".venv", "Scripts", "python.exe");
+  const readyMarker = path.join(installDir, ".atlas-kokoro-ready");
+  if (!fs.existsSync(readyMarker) || !fs.existsSync(pythonPath)) {
+    log("Local Kokoro has not been installed yet. Use Settings > Audio > Kokoro to install it.");
+    return false;
+  }
+
+  const env = {
+    ...process.env,
+    PROJECT_ROOT: installDir,
+    PYTHONUTF8: "1",
+    PYTHONPATH: `${installDir}${path.delimiter}${path.join(installDir, "api")}`,
+    USE_GPU: "false",
+    DEVICE_TYPE: "cpu",
+    DEFAULT_VOICE: "am_puck",
+    HOST: "127.0.0.1",
+    PORT: String(KOKORO_PORT),
+    MODEL_DIR: "src/models",
+    VOICES_DIR: "src/voices/v1_0",
+    WEB_PLAYER_PATH: "web",
+    HF_HUB_DISABLE_TELEMETRY: "1",
+    HF_HUB_OFFLINE: "1",
+    TRANSFORMERS_OFFLINE: "1",
+    HF_DATASETS_OFFLINE: "1",
+  };
+
+  log("Starting the local Kokoro TTS service in CPU mode.");
+  kokoroProcess = spawn(
+    pythonPath,
+    ["-m", "uvicorn", "api.src.main:app", "--host", "127.0.0.1", "--port", String(KOKORO_PORT)],
+    {
+      cwd: installDir,
+      env,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      shell: false,
+    }
+  );
+  attachProcessLogs(kokoroProcess, "Kokoro TTS");
+  try {
+    await waitForHttp(
+      `http://127.0.0.1:${KOKORO_PORT}/health`,
+      kokoroProcess,
+      "Kokoro TTS",
+      240000
+    );
+    log("Kokoro TTS is ready.");
+    return true;
+  } catch (error) {
+    log(`Kokoro TTS did not become ready: ${error.message}`);
+    await stopChild(kokoroProcess, "Kokoro TTS");
+    kokoroProcess = null;
+    throw error;
+  }
+}
+
 async function waitForHttp(url, child, label, timeoutMs = 180000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
@@ -290,9 +385,15 @@ async function waitForPort(port, child, label, timeoutMs = 120000) {
 
 async function bootLocalServices() {
   const dirs = serviceDirectories();
-  const { env, logsDir } = await ensureUserEnvironment();
+  const { env, logsDir, userData } = await ensureUserEnvironment();
   await createLogStream(logsDir);
   await startOllamaIfAvailable();
+  try {
+    await startKokoroIfInstalled(userData);
+  } catch (error) {
+    // Keep Atlas usable even if the optional Kokoro process fails to start.
+    log(`Kokoro startup warning: ${error.message}`);
+  }
 
   for (const dir of [dirs.server, dirs.collector]) {
     if (!fs.existsSync(dir))
@@ -436,6 +537,89 @@ ipcMain.handle("atlas:select-folder", async () => {
   return result.canceled ? null : result.filePaths[0] || null;
 });
 
+ipcMain.handle("atlas:install-kokoro", async () => {
+  if (process.platform !== "win32")
+    return { success: false, error: "The built-in Kokoro installer currently supports Windows only." };
+  if (kokoroInstallProcess)
+    return { success: false, error: "A Kokoro installation is already running." };
+
+  const userData = app.getPath("userData");
+  const installDir = path.join(userData, "services", "kokoro");
+  const uvPath = path.join(userData, "tools", "uv.exe");
+  const installerPath = app.isPackaged
+    ? path.join(process.resourcesPath, "scripts", "install-kokoro.ps1")
+    : path.join(__dirname, "scripts", "install-kokoro.ps1");
+
+  if (!fs.existsSync(installerPath))
+    return { success: false, error: "The Kokoro installer script is missing from this Atlas build." };
+
+  // Stop the service managed by Atlas before replacing its source or voice files.
+  if (kokoroProcess) {
+    await stopChild(kokoroProcess, "Kokoro TTS before repair");
+    kokoroProcess = null;
+  }
+
+  await fsp.mkdir(path.dirname(uvPath), { recursive: true });
+  log("Starting the local Kokoro model installation.");
+  const child = spawn(
+    "powershell.exe",
+    [
+      "-NoLogo",
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      installerPath,
+      "-InstallDir",
+      installDir,
+      "-UvPath",
+      uvPath,
+    ],
+    {
+      cwd: path.dirname(installerPath),
+      env: { ...process.env },
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      shell: false,
+    }
+  );
+  kokoroInstallProcess = child;
+
+  const sendProgress = (prefix, chunk) => {
+    const lines = String(chunk || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    for (const line of lines) {
+      log(`[Kokoro installer:${prefix}] ${line}`);
+      if (mainWindow && !mainWindow.isDestroyed())
+        mainWindow.webContents.send("atlas:kokoro-install-progress", line);
+    }
+  };
+
+  let exitCode = null;
+  let spawnError = null;
+  child.stdout?.on("data", (chunk) => sendProgress("out", chunk));
+  child.stderr?.on("data", (chunk) => sendProgress("err", chunk));
+  child.once("error", (error) => {
+    spawnError = error;
+  });
+  exitCode = await new Promise((resolve) => {
+    child.once("close", resolve);
+  });
+  kokoroInstallProcess = null;
+
+  if (spawnError)
+    return { success: false, error: `Could not launch the Kokoro installer: ${spawnError.message}` };
+  if (exitCode !== 0)
+    return { success: false, error: `Kokoro installation failed (exit code ${exitCode}). Check the Atlas log for details.` };
+
+  try {
+    const started = await startKokoroIfInstalled(userData);
+    return { success: true, started };
+  } catch (error) {
+    log(`Kokoro was installed but did not start: ${error.message}`);
+    return { success: true, started: false, warning: error.message };
+  }
+});
+
 async function stopChild(child, name) {
   if (!child || child.exitCode !== null) return;
   log(`Stopping ${name}.`);
@@ -480,6 +664,8 @@ app.on("before-quit", (event) => {
     stopChild(serverProcess, "Atlas server"),
     stopChild(collectorProcess, "Atlas collector"),
     stopChild(ollamaProcess, "Ollama"),
+    stopChild(kokoroProcess, "Kokoro TTS"),
+    stopChild(kokoroInstallProcess, "Kokoro installer"),
   ]).finally(() => {
     logStream?.end();
     app.quit();

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Headphones } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
 import Appearance from "@/models/appearance";
+import { getHandsFreeTtsReadoutMode } from "@/utils/chat/handsFreeTtsReadout";
 import System from "@/models/system";
 import showToast from "@/utils/toast";
+import prepareSpeechAudioContext from "@/utils/prepareSpeechAudioContext";
 import MicButton from "../MicButton";
 import useSilenceDetector from "../useSilenceDetector";
 import { ASSISTANT_MESSAGE_COMPLETE_EVENT } from "@/components/contexts/TTSProvider";
@@ -36,6 +38,7 @@ function BatchServerSTT({ sendCommand }) {
   const handsFreeRef = useRef(false);
   const restartTimerRef = useRef(null);
   const ttsActiveRef = useRef(false);
+  const suppressNextRecordingRef = useRef(false);
   const startRef = useRef(null);
 
   const stopListening = useCallback(() => {
@@ -64,6 +67,9 @@ function BatchServerSTT({ sendCommand }) {
     }
 
     try {
+      // Unlock audio playback during the hands-free toggle/microphone click so
+      // the later assistant TTS reply can use this shared context.
+      prepareSpeechAudioContext();
       const audioStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -93,6 +99,15 @@ function BatchServerSTT({ sendCommand }) {
         setListening(false);
         setAudioLevel(0);
         recorderRef.current = null;
+
+        // Assistant playback is not a user utterance. Discard any frames
+        // captured as playback began instead of sending them to Whisper.
+        if (suppressNextRecordingRef.current) {
+          suppressNextRecordingRef.current = false;
+          chunksRef.current = [];
+          setProcessing(false);
+          return;
+        }
 
         const chunks = chunksRef.current;
         chunksRef.current = [];
@@ -139,6 +154,7 @@ function BatchServerSTT({ sendCommand }) {
     const enabled = !handsFreeRef.current;
     handsFreeRef.current = enabled;
     setHandsFree(enabled);
+    window.__atlasHandsFreeVoiceActive = enabled;
     window.dispatchEvent(new CustomEvent("atlas:tts-interrupt"));
     if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
     if (enabled) startListening(true);
@@ -148,6 +164,10 @@ function BatchServerSTT({ sendCommand }) {
   useEffect(() => {
     const onTtsStarted = () => {
       ttsActiveRef.current = true;
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        suppressNextRecordingRef.current = true;
+        stopListening();
+      }
       if (restartTimerRef.current) {
         clearTimeout(restartTimerRef.current);
         restartTimerRef.current = null;
@@ -158,15 +178,38 @@ function BatchServerSTT({ sendCommand }) {
       if (handsFreeRef.current && !recorderRef.current)
         restartTimerRef.current = setTimeout(() => startRef.current?.(), 450);
     };
-    const onAssistantComplete = () => {
+    const onAssistantComplete = (event) => {
       if (!handsFreeRef.current) return;
       if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
-      // TTS emits its start event shortly after the assistant message completes.
-      // If there is no spoken response, this fallback starts the next turn.
-      restartTimerRef.current = setTimeout(() => {
-        if (handsFreeRef.current && !ttsActiveRef.current && !recorderRef.current)
+      const chatId = String(event?.detail?.chatId || "").replace(/["\\]/g, "");
+      if (!chatId) return;
+
+      let attempts = 0;
+      const playResponse = () => {
+        if (!handsFreeRef.current) return;
+        const button = document.querySelector(
+          '[data-auto-play-chat-id="' + chatId + '"]'
+        );
+        if (button) {
+          const alreadyPlaying =
+            button.dataset.ttsLoading === "true" ||
+            button.dataset.ttsSpeaking === "true";
+          if (!alreadyPlaying) {
+            window.dispatchEvent(
+              new CustomEvent("atlas:tts-play-chat", {
+                detail: { chatId, readoutMode: getHandsFreeTtsReadoutMode() },
+              })
+            );
+          }
+          return;
+        }
+        if (++attempts < 24) {
+          restartTimerRef.current = setTimeout(playResponse, 250);
+        } else if (handsFreeRef.current && !recorderRef.current) {
           startRef.current?.();
-      }, 1800);
+        }
+      };
+      restartTimerRef.current = setTimeout(playResponse, 350);
     };
     window.addEventListener("atlas:tts-started", onTtsStarted);
     window.addEventListener("atlas:tts-ended", onTtsEnded);
@@ -177,6 +220,7 @@ function BatchServerSTT({ sendCommand }) {
       window.removeEventListener(ASSISTANT_MESSAGE_COMPLETE_EVENT, onAssistantComplete);
       if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
       handsFreeRef.current = false;
+      window.__atlasHandsFreeVoiceActive = false;
       const recorder = recorderRef.current;
       if (recorder && recorder.state !== "inactive") recorder.stop();
     };
@@ -188,7 +232,10 @@ function BatchServerSTT({ sendCommand }) {
         listening={listening}
         processing={processing}
         audioLevel={audioLevel}
-        onStart={() => startListening(true)}
+        onStart={() => {
+          window.dispatchEvent(new CustomEvent("atlas:tts-interrupt"));
+          startListening(true);
+        }}
         onStop={stopListening}
       />
       <button
@@ -233,6 +280,7 @@ async function uploadAndDispatch(
     sendCommand({
       text: text.trim(),
       autoSubmit: autoSubmit || !!Appearance.get("autoSubmitSttInput"),
+      voiceMode: Boolean(autoSubmit),
       writeMode: "append",
     });
     return true;

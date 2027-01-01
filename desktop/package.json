@@ -1,6 +1,6 @@
 {
   "name": "atlas-desktop",
-  "version": "0.1.3",
+  "version": "0.1.7",
   "private": true,
   "description": "Atlas local-first AI workspace for Windows",
   "main": "main.cjs",
@@ -49,6 +49,10 @@
         "to": "licenses/Node.js-LICENSES"
       },
       {
+        "from": "runtime/espeak-ng-source-1.52.0.zip",
+        "to": "licenses/espeak-ng-source-1.52.0.zip"
+      },
+      {
         "from": "staging/server",
         "to": "services/server",
         "filter": [
@@ -87,6 +91,10 @@
           "**/*",
           "!**/.cache/**"
         ]
+      },
+      {
+        "from": "scripts/install-kokoro.ps1",
+        "to": "scripts/install-kokoro.ps1"
       }
     ],
     "win": {

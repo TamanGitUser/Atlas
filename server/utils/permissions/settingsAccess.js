@@ -64,6 +64,7 @@ const ADMIN_ONLY_ENV_KEYS = [
   "JWTSecret",
   "DisableTelemetry",
   "FfmpegExecutable",
+  "TTSGeminiCredentialsPath",
   "STTWhisperCppExecutable",
   "STTWhisperCppModelPath",
   "STTWhisperCppLanguage",
